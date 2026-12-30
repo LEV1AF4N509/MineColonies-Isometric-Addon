@@ -1,0 +1,7 @@
+*.class
+*.jar
+!downloads/*.jar
+*.zip
+out/
+.idea/
+.vscode/
