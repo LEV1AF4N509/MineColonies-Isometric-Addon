@@ -1,0 +1,8 @@
+{
+  "key.categories.colonyplan": "Colony Plan — Town Hall camera",
+  "key.colonyplan.left": "Rotate left",
+  "key.colonyplan.right": "Rotate right",
+  "key.colonyplan.reset": "Reset camera angle",
+  "key.colonyplan.orbit": "Orbit with mouse (hold)",
+  "key.colonyplan.pan": "Pan with mouse (hold)"
+}

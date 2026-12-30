@@ -1,0 +1,712 @@
+package ru.colonyplan;
+
+import com.mojang.logging.LogUtils;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.network.PacketDistributor;
+import java.util.*;
+import static ru.colonyplan.ColonyPlan.*;
+
+final class PlannerScreen extends Screen {
+    static final int CITY=0, CATALOG=1, GUARDS=2;
+    static final int TEXT=0xffedf5f4, MUTED=0xffa4bdc8, GOLD=0xffffd485, MINT=0xff77e4c4,
+            BG=0xff101e29, PANEL=0xff192e3c, ACTIVE=0xff22665c, RED=0xffff937c;
+    final IsoCamera cam=new IsoCamera();
+    final BlockPos hall;
+    final int session=new Random().nextInt();
+    IsometricMap map;
+    Survey data;
+    Survey.Building selected;
+    final Set<Integer> group=new LinkedHashSet<>();
+    Blueprints.Plan plan;
+    Blueprints.Preview preview;
+    List<Blueprints.Material> materials;
+    List<String> styles;
+    List<Blueprints.Plan> plans=List.of();
+    int tab, rail, style, scroll, rows, total, ticks, responseTick, serial, catalogId, noticeUntil;
+    int level, rotation, mx, my, startX, startY;
+    BlockPos anchor;
+    int lift;
+    BlockPos checked;
+    Conflicts conflicts=Conflicts.NONE;
+    boolean highlight=true;
+    private final Set<KeyMapping> held=new HashSet<>();
+    private long rotatedAt;
+    private double prevX,prevY;
+    private boolean rightClick;
+    private double pressX,pressY;
+    BlockPos waypoint;
+    UUID focusEnemy;
+    int waypointUntil;
+    final Portraits portraits=new Portraits();
+    record Pin(Survey.Enemy enemy,Survey.Guard guard,BlockPos pos,int entityId,String role,String hint,int x,int y,boolean labels,boolean close,
+               double exactX,double exactY,int baseX,int baseY) {
+        boolean hit(double u,double v) {
+            return close && Math.abs(baseX-u)<=10 && Math.abs(baseY-v)<=16 ||
+                Math.abs(x-u)<=(close?15:10) && Math.abs(y-v)<=(close?18:10) ||
+                labels && Math.abs(x-u)<=21 && v>=y-(close?28:20) && v<y-10;
+        }
+        int color(){return enemy!=null?RED:guard==null?0xff80caff:guard.loaded()?MINT:MUTED;}
+    }
+    final List<Pin> pins=new ArrayList<>();
+    private static final class Motion {
+        net.minecraft.world.phys.Vec3 position;
+        double dx,dy;
+        long time;
+    }
+    private final Map<Long,Motion> tracks=new HashMap<>();
+    private long frame;
+    void layoutEnemies() {
+        pins.clear();
+        if(data==null || !guardMarkers()) {tracks.clear();return;}
+        frame=System.nanoTime();
+        tracks.values().removeIf(t->frame-t.time>1_000_000_000L);
+        int n=data.guards().size()+data.enemies().size()+data.allies().size();
+        boolean labels=tab==GUARDS && n<=Math.max(6,rail*(height-50)/1900);
+        Set<Long> cells=new HashSet<>();
+        for(var a:data.guards()) locate(cells,a.pos(),null,a,a.entityId(),a.job(),a.name(),labels);
+        if(tab==GUARDS) {
+            var sorted=new ArrayList<>(data.enemies());
+            sorted.sort(Comparator.comparing(Survey.Enemy::id));
+            for(var e:sorted) locate(cells,e.pos(),e,null,e.entityId(),e.role(),e.name()+" "+(int)Math.ceil(e.hp())+" HP / ПКМ — атака",labels);
+            for(var a:data.allies()) locate(cells,a.pos(),null,null,a.entityId(),a.job(),"Союзник • "+a.colony()+" / "+a.name()+" "+(int)Math.ceil(a.hp())+" HP",labels);
+        }
+    }
+    void locate(Set<Long> cells,BlockPos p,Survey.Enemy enemy,Survey.Guard guard,int entity,String job,String hint,boolean labels) {
+        // Server surveys identify units and supply stats. Interpolate the client entity
+        // every frame, falling back to filtered snapshots outside tracking distance.
+        long key=guard!=null?-(long)guard.id()-1:Integer.toUnsignedLong(entity);
+        var m=tracks.computeIfAbsent(key,k->new Motion());
+        double dt=Math.min(.5,(frame-m.time)*1e-9);
+        var live=entity<0?null:minecraft.level.getEntity(entity);
+        boolean tracked=live instanceof net.minecraft.world.entity.LivingEntity && live.isAlive()
+                && (enemy==null || enemy.id().equals(live.getUUID()));
+        var target=tracked?live.getPosition(minecraft.getTimer().getGameTimeDeltaPartialTick(false)):
+                net.minecraft.world.phys.Vec3.atBottomCenterOf(p);
+        if(m.position==null || m.position.distanceToSqr(target)>144 || dt>=.5) m.position=target;
+        else m.position=m.position.lerp(target,1-Math.exp(-dt*(tracked?34:5)));
+        m.time=frame;
+        var v=tracked && UnitModels.closeUp(cam)?target:m.position;
+        double sx=cam.screenX(v.x,v.z),sy=cam.screenY(v.x,v.y+(tracked?live.getBbHeight()*.5:1),v.z);
+        int x=(int)Math.round(sx),y=(int)Math.round(sy);
+        if(!overMap(x,y)) return;
+        boolean close=UnitModels.closeUp(cam);
+        int w=labels?48:close?34:24,h=close?50:labels?36:24;
+        for(int ring=0;ring<=16;ring++) for(int dy=-ring;dy<=ring;dy++) for(int dx=-ring;dx<=ring;dx++) {
+            if(Math.max(Math.abs(dx),Math.abs(dy))!=ring) continue;
+            int a=Math.clamp(x+dx*w,w/2,rail-w/2),b=Math.clamp(y+dy*h,close?54:labels?46:37,height-(close?39:31));
+            long cell=((long)(a/(w/2))<<32)+(b/(h/2));
+            if(cells.contains(cell)) continue;
+            for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) cells.add(cell+((long)i<<32)+j);
+            double blend=1-Math.exp(-dt*13);
+            m.dx+=(a-x-m.dx)*blend;
+            m.dy+=(b-y-m.dy)*blend;
+            double u=sx+m.dx,vv=sy+m.dy;
+            pins.add(new Pin(enemy,guard,p,entity,Portraits.role(job),hint,(int)Math.round(u),(int)Math.round(vv),
+                    labels,close,u,vv,x,y));return;
+        }
+    }
+    private void segment(GuiGraphics g,double x,double y,double u,double v,int color,boolean guide) {
+        double len=Math.hypot(u-x,v-y);
+        if(len<.5 || Math.min(x,u)>rail || Math.max(x,u)<0 || Math.min(y,v)>height || Math.max(y,v)<0) return;
+        var pose=g.pose();
+        pose.pushPose();
+        pose.translate(x,y,0);
+        pose.mulPose(com.mojang.math.Axis.ZP.rotation((float)Math.atan2(v-y,u-x)));
+        int n=(int)Math.ceil(len);
+        if(guide) {
+            double along=-(x*(u-x)+y*(v-y))/len;
+            int range=rail+height;
+            for(int i=Math.max(0,((int)along-range)/7*7);i<Math.min(n,along+range);i+=7) {
+                g.fill(i,-1,Math.min(i+4,n),2,0xa8101923);
+                g.fill(i,0,Math.min(i+4,n),1,color);
+            }
+        } else {
+            g.fill(0,-1,n,2,0xb0101923);
+            g.fill(0,0,n,1,color);
+        }
+        if(n>=22) {
+            int mid=n/2;
+            for(int k=0;k<4;k++) {
+                g.fill(mid-k,k,mid-k+2,k+1,color);
+                g.fill(mid-k,-k,mid-k+2,1-k,color);
+            }
+        }
+        pose.popPose();
+    }
+
+    void routes(GuiGraphics g) {
+        if(tab!=GUARDS) return;
+        for(var guard:data.guards()) {
+            var r=guard.route();
+            if(r==null || !r.ordered() && !group.contains(guard.id())) continue;
+            int color=r.enemy()!=null?0xffff6554:r.ordered()?GOLD:MINT;
+            double x=px(guard.pos()),y=py(guard.pos());
+            double u=px(r.goal()),v=py(r.goal());
+            for(var pin:pins) {
+                if(pin.guard==guard) {x=pin.baseX;y=pin.baseY;}
+                if(pin.enemy!=null && pin.enemy.id().equals(r.enemy())) {u=pin.baseX;v=pin.baseY;}
+            }
+            for(var node:r.nodes()) {
+                double nx=px(node),ny=py(node);
+                segment(g,x,y,nx,ny,color,false);
+                x=nx;y=ny;
+            }
+            segment(g,x,y,u,v,color,true);
+            if(r.enemy()==null && overMap(u,v)) {
+                int a=(int)u,b=(int)v;
+                g.fill(a-5,b-5,a+6,b+6,0xa0101923);
+                g.renderOutline(a-5,b-5,11,11,color);
+                g.fill(a-2,b,a+3,b+1,color);g.fill(a,b-2,a+1,b+3,color);
+            }
+        }
+    }
+    private final Set<Integer> rendered=new HashSet<>();
+    private void models(GuiGraphics g) {
+        rendered.clear();
+        if(UnitModels.closeUp(cam)) for(var pin:pins)
+            if(UnitModels.draw(g,cam,pin.entityId)) rendered.add(pin.entityId);
+    }
+    void units(GuiGraphics g) {
+        for(var pin:pins) {
+            int x=pin.baseX,y=pin.baseY;
+            int n=Math.max(Math.abs(x-pin.x),Math.abs(y-pin.y));
+            for(int k=0;k<n;k+=2) {
+                int u=x+(pin.x-x)*k/n,v=y+(pin.y-y)*k/n;
+                g.fill(u,v,u+1,v+1,pin.color());
+            }
+        }
+        for(var pin:pins) {
+            int x=pin.x,y=pin.y;
+            boolean hover=pin.hit(mx,my) && overMap(mx,my);
+            boolean selected=pin.guard!=null?group.contains(pin.guard.id()):
+                    pin.enemy!=null && pin.enemy.id().equals(focusEnemy) && ticks<waypointUntil;
+            if(rendered.contains(pin.entityId)) {
+                int color=selected?(pin.enemy!=null?GOLD:TEXT):pin.color();
+                g.fill(x-8,y+15,x+8,y+17,pin.color());
+                if(selected || hover) g.renderOutline(x-15,y-18,30,36,color);
+                if(pin.labels||hover||selected) Portraits.label(g,pin.role,x,y-8,color);
+                y+=8;
+            } else portraits.draw(g,pin.entityId,pin.role,x,y,pin.color(),selected,pin.enemy!=null,pin.labels||hover||selected);
+            if(pin.guard!=null && pin.guard.loaded()) {
+                var a=pin.guard;
+                g.fill(x-8,y+10,x+8,y+12,BG);
+                g.fill(x-8,y+10,x-8+(int)(16*Math.clamp(a.health()/Math.max(1,a.maxHealth()),0f,1f)),y+12,MINT);
+            }
+            if(hover) tip=pin.hint+" / "+pin.role;
+        }
+    }
+    boolean selecting, pending, confirm, loading, indexing, showModel=true, placed;
+    String notice="", tip="";
+    final List<Hit> hits=new ArrayList<>();
+    record Hit(int x,int y,int w,int h,Runnable act) {
+        boolean has(double px,double py) {return px>=x && px<x+w && py>=y && py<y+h;}
+    }
+    PlannerScreen(BlockPos hall) {
+        super(Component.literal("Изометрия"));
+        this.hall=hall;
+        center(hall);
+    }
+    void center(BlockPos p) {
+        cam.x=p.getX()+.5; cam.y=p.getY()+3; cam.z=p.getZ()+.5;
+    }
+    @Override public boolean isPauseScreen() {return false;}
+    @Override protected void init() {
+        rail=width-Math.clamp(width/3,158,213);
+        cam.midX=rail*.5; cam.midY=height*.5;
+        if(map==null) {
+            map=new IsometricMap();
+            styles=Blueprints.packs();
+            cam.zoom=Math.clamp(rail/95.0,2.4,6);
+            poll();
+        }
+    }
+    @Override public void removed() {
+        serial++; catalogId++;
+        held.clear();
+        if(map!=null) map.close();
+        map=null;
+    }
+    void poll() {
+        PacketDistributor.sendToServer(new Request(session,hall,VIEW,hall,"","",0));
+    }
+    @Override public void tick() {
+        if(minecraft.player==null || !minecraft.player.isAlive() || !minecraft.player.canInteractWithBlock(hall,2)) {
+            onClose(); return;
+        }
+        if(++ticks%(tab==GUARDS || data!=null && data.raid()?10:30)==0) poll();
+        if(ticks%20==0 && preview!=null) checked=null;
+        if(ticks-responseTick>200) {
+            minecraft.player.displayClientMessage(Component.literal("Нет ответа от ратуши"),false);
+            onClose();
+        }
+    }
+    void say(String s) {notice=s; noticeUntil=ticks+115;}
+    Survey.Building find(BlockPos pos) {
+        return data.buildings().stream().filter(b->b.pos().equals(pos)).findFirst().orElse(null);
+    }
+    void receive(Response a) {
+        if(session!=a.session()) return;
+        responseTick=ticks;
+        if(a.command()) pending=false;
+        if(!a.message().isEmpty()) say(a.message());
+        if(a.survey()==null) {
+            if(!a.command()) {
+                minecraft.player.displayClientMessage(Component.literal(a.message()),false);
+                onClose();
+            }
+            return;
+        }
+        boolean first=data==null;
+        data=a.survey();
+        if(first) {
+            var town=find(hall);
+            if(town!=null) style=Math.max(0,styles.indexOf(town.pack()));
+        }
+        group.removeIf(id -> data.guards().stream().noneMatch(g -> g.id()==id));
+        if(selected!=null) {
+            var b=find(selected.pos());
+            if(b==null) reset(CITY);
+            else if(b.level()!=selected.level() || !b.path().equals(selected.path())) select(b);
+            else selected=b;
+        } else if(a.command() && plan!=null && placed && find(anchor)!=null) select(find(anchor));
+    }
+    void clearPreview() {
+        serial++; preview=null; materials=null; loading=confirm=false; showModel=true;
+        checked=null; conflicts=Conflicts.NONE;
+        map.preview(null);
+    }
+    void reset(int mode) {
+        clearPreview();
+        tab=mode; selected=null; plan=null; anchor=null; group.clear();
+        scroll=0; selecting=placed=false;
+        if(mode==CATALOG && !styles.isEmpty() && plans.isEmpty() && !indexing) catalog(0);
+    }
+    void catalog(int step) {
+        style=Math.floorMod(style+step,styles.size());
+        plans=List.of(); scroll=0; indexing=true;
+        int n=++catalogId;
+        Blueprints.catalog(styles.get(style)).whenComplete((list,error)->{
+            if(n!=catalogId) return;
+            indexing=false;
+            if(error==null) plans=list;
+            else {say("Не удалось прочитать стиль"); LogUtils.getLogger().warn("Catalog",error);}
+        });
+    }
+    static String tr(String s) {return s.isBlank()?"—":Component.translatable(s).getString();}
+    void select(Survey.Building b) {
+        reset(CITY); selected=b; anchor=b.pos(); center(anchor);
+        level=Math.max(1,Math.min(b.level()+1,b.maxLevel())); rotation=b.rotation().rotation().ordinal();
+        loadModel();
+    }
+    void choose(Blueprints.Plan p) {
+        reset(CATALOG); plan=p; level=1; rotation=0;lift=0;
+        anchor=map.pick(cam,cam.midX,cam.midY,true);
+        if(anchor==null) anchor=hall;
+        loadModel();
+    }
+    void loadModel() {
+        clearPreview();
+        int n=serial;
+        loading=true;
+        var future=plan!=null ? Blueprints.load(plan,level,rotation) :
+                Blueprints.load(selected.pack(),selected.path(),level,rotation,selected.rotation().isMirrored());
+        future.whenComplete((p,error)->{
+            if(n!=serial) return;
+            loading=false;
+            if(error!=null) {say("Схема недоступна для этого уровня"); LogUtils.getLogger().warn("Preview",error);return;}
+            preview=p;
+            if(plan!=null) {
+                anchor=anchor.above(p.lift()-lift);
+                lift=p.lift();
+            }
+            map.preview(p);
+        });
+    }
+    void order() {
+        if(pending || !confirm || preview==null) return;
+        checkSite();
+        if(blocked()) {confirm=false;return;}
+        if(plan!=null && (!placed || level!=1)) return;
+        if(selected!=null && (selected.ordered() || level!=selected.level()+1)) return;
+        confirm=false; pending=true;
+        PacketDistributor.sendToServer(new Request(session,hall,plan==null?UPGRADE:PLACE,anchor,
+                plan==null?"":plan.pack(),plan==null?"":plan.path(),rotation));
+        say("Проверка заказа…");
+    }
+    boolean blocked() {
+        return conflicts.occupied() || conflicts.unloaded() || !conflicts.overlaps().isEmpty();
+    }
+    void checkSite() {
+        if(preview==null || anchor==null || anchor.equals(checked)) return;
+        var current=Conflicts.scan(minecraft.level,preview,anchor,data,plan!=null);
+        if(!current.equals(conflicts)) {
+            conflicts=current;
+            map.conflicts(highlight?current:Conflicts.NONE);
+        }
+        checked=anchor;
+    }
+    void guards(Survey.Guard g, boolean focus) {
+        if(tab!=GUARDS) reset(GUARDS);
+        if(!hasShiftDown()) group.clear();
+        if(!group.add(g.id())) group.remove(g.id());
+        if(focus) center(g.pos());
+        scroll=0;
+    }
+    int px(BlockPos p) {return (int)Math.round(cam.screenX(p.getX()+.5,p.getZ()+.5));}
+    int py(BlockPos p) {return (int)Math.round(cam.screenY(p.getX()+.5,p.getY()+1,p.getZ()+.5));}
+    static String coords(BlockPos p) {return p.getX()+"  "+p.getY()+"  "+p.getZ();}
+    void text(GuiGraphics g,String s,int x,int y,int color,int limit) {
+        String label=font.width(s)>limit?font.plainSubstrByWidth(s,Math.max(1,limit-8))+"…":s;
+        g.drawString(font,label,x,y,color,false);
+        if(!label.equals(s) && mx>=x && mx<x+limit && my>=y && my<y+10) tip=s;
+    }
+    void button(GuiGraphics g,int x,int y,int w,String label,boolean active,Runnable act) {
+        Hit h=new Hit(x,y,w,17,act);
+        boolean hover=h.has(mx,my);
+        if(act!=null) hits.add(h);
+        g.fill(x,y,x+w,y+17,act==null?0xff152632:hover?0xff35635f:active?ACTIVE:0xff284455);
+        if(active) g.fill(x,y+16,x+w,y+17,MINT);
+        int start=x+Math.max(3,(w-font.width(label))/2);
+        text(g,label,start,y+5,act==null?MUTED:TEXT,w-5);
+    }
+    void list(GuiGraphics g,int top,int count,int step) {
+        total=count; rows=Math.max(1,(height-top-24)/step);
+        scroll=Math.clamp(scroll,0,Math.max(0,total-rows));
+        if(count>rows) {
+            int x=rail+8,w=width-x-8;
+            button(g,x,height-22,24,"<",false,scroll>0?()->scroll-=rows:null);
+            button(g,width-32,height-22,24,">",false,scroll+rows<count?()->scroll+=rows:null);
+            g.drawCenteredString(font,(scroll+1)+"–"+Math.min(count,scroll+rows)+" / "+count,x+w/2,height-17,MUTED);
+        }
+    }
+    void row(GuiGraphics g,int y,String s,String right,boolean active,Runnable act) {
+        int x=rail+7,w=width-x-7;
+        var h=new Hit(x,y,w,18,act); hits.add(h);
+        g.fill(x,y,x+w,y+17,h.has(mx,my)?0xff315061:active?ACTIVE:PANEL);
+        text(g,s,x+5,y+5,TEXT,w-14-font.width(right));
+        g.drawString(font,right,width-12-font.width(right),y+5,active?TEXT:GOLD,false);
+    }
+    void side(GuiGraphics g) {
+        int x=rail+8,w=width-x-8;
+        g.fill(rail,0,width,height,BG);
+        g.fill(rail,0,rail+1,height,0xff3f6474);
+        int part=(w-4)/3;
+        String[] labels={"Здания","Строить","Стража"};
+        for(int i=0;i<3;i++) {
+            int mode=i;
+            button(g,x+i*(part+2),7,part,labels[i],tab==i,()->reset(mode));
+        }
+        if(data==null) {text(g,"Связь с ратушей…",x,38,MUTED,w);return;}
+        if(materials!=null) {
+            button(g,x,32,w,"<  К проекту",false,()->{materials=null;scroll=0;});
+            text(g,"Ресурсы  /  ур. "+level,x,58,GOLD,w);
+            text(g,"Оценка по схеме",x,71,MUTED,w);
+            list(g,87,materials.size(),19);
+            if(materials.isEmpty()) text(g,"Нет недостающих блоков",x,90,TEXT,w);
+            for(int i=scroll;i<Math.min(scroll+rows,total);i++) {
+                var m=materials.get(i);
+                int y=87+(i-scroll)*19;
+                g.renderItem(m.stack(),x,y);
+                String num="× "+m.count();
+                text(g,m.stack().getHoverName().getString(),x+20,y+4,TEXT,w-26-font.width(num));
+                g.drawString(font,num,x+w-font.width(num),y+4,MINT,false);
+                if(mx>=x && my>=y && my<y+18) tip=m.stack().getHoverName().getString();
+            }
+        } else if(tab==GUARDS) guardPanel(g,x,w);
+        else if(plan!=null || selected!=null) project(g,x,w);
+        else if(tab==CITY) {
+            text(g,"Постройки  /  "+data.buildings().size(),x,36,GOLD,w);
+            list(g,53,data.buildings().size(),18);
+            for(int i=scroll;i<Math.min(scroll+rows,total);i++) {
+                var b=data.buildings().get(i);
+                row(g,53+(i-scroll)*18,tr(b.name()),(b.ordered()?"+  ":"")+b.level(),false,()->select(b));
+            }
+        } else if(styles.isEmpty()) text(g,"Нет доступных стилей",x,38,MUTED,w);
+        else {
+            button(g,x,32,18,"<",false,()->catalog(-1));
+            button(g,x+w-18,32,18,">",false,()->catalog(1));
+            text(g,styles.get(style),x+23,37,GOLD,w-46);
+            list(g,56,plans.size(),18);
+            if(plans.isEmpty()) text(g,indexing?"Чтение схем…":"Нет доступных зданий",x,61,MUTED,w);
+            for(int i=scroll;i<Math.min(scroll+rows,total);i++) {
+                var p=plans.get(i);
+                row(g,56+(i-scroll)*18,p.name(),">",false,()->choose(p));
+            }
+        }
+    }
+    void project(GuiGraphics g,int x,int w) {
+        boolean fresh=plan!=null;
+        int max=fresh?plan.maxLevel():selected.maxLevel();
+        button(g,x,31,w,fresh?"<  Каталог":"<  Все здания",false,()->reset(tab));
+        text(g,fresh?plan.name():tr(selected.name()),x,55,GOLD,w);
+        text(g,(fresh?plan.pack():selected.pack()+"  /  ур. "+selected.level()),x,68,MUTED,w);
+        button(g,x,82,21,"−",false,level>1?()->{level--;loadModel();}:null);
+        button(g,x+w-21,82,21,"+",false,level<max?()->{level++;loadModel();}:null);
+        g.drawCenteredString(font,"Уровень "+level+" / "+max,x+w/2,87,TEXT);
+        text(g,loading?"Чтение схемы…":preview==null?"Схема недоступна":coords(anchor),x,106,MINT,w);
+        if(fresh) {
+            button(g,x,120,w-73,"Поворот "+rotation*90+"°",false,()->{rotation=(rotation+1)%4;loadModel();});
+            button(g,x+w-70,120,34,"Y −",false,()->moveY(-1));
+            button(g,x+w-34,120,34,"Y +",false,()->moveY(1));
+        } else button(g,x,120,w,showModel?"Скрыть макет":"Показать макет",showModel,()->showModel=!showModel);
+        button(g,x,141,w,"Показать ресурсы",false,preview==null?null:()->{
+            materials=preview.materials(fresh&&!placed?null:anchor);
+            scroll=0; confirm=false;
+        });
+        String action;
+        boolean ok=false;
+        if(pending) action="Ожидание…";
+        else if(!fresh && selected.ordered()) action="Уже в очереди";
+        else if(!fresh && selected.level()>=max) action="Высший уровень";
+        else if(level!=(fresh?1:selected.level()+1)) action="Для заказа ур. "+(fresh?1:selected.level()+1);
+        else if(fresh && !placed) action="Выберите место";
+        else if(conflicts.unloaded()) action="Чанки не загружены";
+        else if(!conflicts.overlaps().isEmpty()) action="Пересечение зданий";
+        else if(conflicts.occupied()) action="Блок хижины занят";
+        else {
+            action=fresh?"Разместить и строить":selected.level()==0?"Начать стройку":"Улучшить до ур. "+level;
+            ok=preview!=null;
+        }
+        if(confirm && ok) {
+            button(g,x,164,w-40,"Подтвердить",true,this::order);
+            button(g,x+w-37,164,37,"Нет",false,()->confirm=false);
+        } else button(g,x,164,w,action,ok,ok?()->confirm=true:null);
+        String msg=fresh?(confirm?"Блок хижины останется на месте даже при отказе в заказе.":"ЛКМ — место. Стрелки — сдвиг. Нужен блок здания в инвентаре."):"Для заказа выберите следующий уровень.";
+        if(preview!=null) {
+            String label="Помехи  "+conflicts.blocks().size()+(highlight?"  [вкл]":"  [выкл]");
+            button(g,x,185,w,label,false,()->{
+                highlight=!highlight; map.conflicts(highlight?conflicts:Conflicts.NONE);
+            });
+            g.fill(x,185,x+3,202,blocked()||!conflicts.blocks().isEmpty()?RED:MINT);
+            if(mx>=x && my>=185 && my<202) tip="Красным отмечены замены блоков и пересечения зданий";
+        }
+        g.drawWordWrap(font,Component.literal(msg),x,207,w,confirm?GOLD:MUTED);
+    }
+    void moveY(int dy) {
+        anchor=anchor.offset(0,dy,0);confirm=false;
+    }
+    void guardPanel(GuiGraphics g,int x,int w) {
+        text(g,(data.raid()?"Рейд":"Стража")+"  /  "+group.size()+" из "+data.guards().size(),x,34,data.raid()?RED:GOLD,w);
+        text(g,!group.isEmpty()?"ПКМ — идти / атаковать":"Shift + ЛКМ или рамка",x,48,MUTED,w);
+        int top=64;
+        if(!group.isEmpty()) {
+            int last=group.stream().reduce((a,b)->b).orElseThrow();
+            var guard=data.guards().stream().filter(a->a.id()==last).findFirst().orElseThrow();
+            String job=Portraits.role(guard.job());
+            portraits.draw(g,guard.entityId(),job,x+11,top+10,MINT,true,false,false);
+            text(g,guard.name(),x+26,top,MINT,w-26);
+            text(g,job+" / "+coords(guard.pos()),x+26,top+12,MUTED,w-26);
+            if(guard.loaded()) {
+                text(g,"HP "+(int)Math.ceil(guard.health())+" / "+(int)guard.maxHealth()+"    Броня "+guard.armor(),x,top+26,TEXT,w);
+                g.fill(x,top+38,x+w,top+41,PANEL);
+                g.fill(x,top+38,x+(int)(w*Math.clamp(guard.health()/Math.max(1,guard.maxHealth()),0f,1f)),top+41,MINT);
+                text(g,"В руке  "+tr(guard.weapon()),x,top+47,TEXT,w);
+            } else text(g,"Вне зоны видимости",x,top+30,MUTED,w);
+            text(g,"Сила "+guard.strength()+"   Ловкость "+guard.agility(),x,top+60,TEXT,w);
+            text(g,"Выносливость "+guard.stamina(),x,top+72,TEXT,w);
+            top+=88;
+        }
+        if(data.guards().isEmpty()) text(g,"В колонии нет стражи",x,top,MUTED,w);
+        list(g,top,data.guards().size(),18);
+        for(int i=scroll;i<Math.min(scroll+rows,total);i++) {
+            var a=data.guards().get(i);
+            row(g,top+(i-scroll)*18,a.name(),a.loaded()?(int)Math.ceil(a.health())+" HP":"—",group.contains(a.id()),()->guards(a,true));
+        }
+    }
+
+    boolean overMap(double x,double y) { return x>=0 && x<rail && y>25 && y<height-17; }
+    boolean guardMarkers() {return tab==GUARDS || data.raid() && plan==null;}
+    void markers(GuiGraphics g) {
+        if(data==null) return;
+        if(tab!=GUARDS && plan==null) for(var b:data.buildings()) {
+            int x=px(b.pos()),y=py(b.pos());
+            boolean hover=Math.abs(mx-x)<=7 && Math.abs(my-y)<=7;
+            if(hover && overMap(mx,my)) tip=tr(b.name())+"  /  ур. "+b.level();
+            if(selected!=null && selected.pos().equals(b.pos()) && showModel) continue;
+            int color=hover?TEXT:b.ordered()?MINT:GOLD;
+            g.fill(x-6,y-6,x+6,y+6,0xe9122532);
+            g.renderOutline(x-6,y-6,12,12,color);
+            g.drawCenteredString(font,""+b.level(),x,y-4,color);
+        }
+        routes(g);
+        units(g);
+        if(selecting) {
+            int x=Math.min(startX,mx),y=Math.min(startY,my),w=Math.abs(mx-startX),h=Math.abs(my-startY);
+            g.fill(x,y,x+w,y+h,0x3377e4c4);g.renderOutline(x,y,w,h,MINT);
+        }
+    }
+    @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partial) {
+        long now=System.nanoTime();
+        if(!minecraft.isWindowActive()) {held.clear();rightClick=false;}
+        int dir=(held.contains(CameraKeys.RIGHT)?1:0)-(held.contains(CameraKeys.LEFT)?1:0);
+        if(dir!=0) cam.rotate(dir*100*Math.min(.1,(now-rotatedAt)*1e-9));
+        rotatedAt=now;
+        mx=mouseX;my=mouseY;tip="";hits.clear();total=rows=0;
+        g.fill(0,0,width,height,BG);
+        checkSite();
+        g.enableScissor(0,25,rail,height-17);
+        BlockPos hover=plan!=null && overMap(mx,my)?map.pick(cam,mx+.5,my+.5,true):null;
+        map.placement(plan!=null,hover,placed);
+        layoutEnemies();
+        map.render(g,cam,showModel?anchor:null,rail,height,()->models(g));
+        markers(g);
+        g.disableScissor();
+        int right=rail-5;
+        button(g,right-18,4,18,"×",false,this::onClose);
+        button(g,right-40,4,19,">",false,()->cam.rotate(90));
+        button(g,right-76,4,34,(Math.round(cam.angle())%360)+"°",false,()->cam.setAngle(0));
+        button(g,right-97,4,19,"<",false,()->cam.rotate(-90));
+        if(rail>=218) button(g,right-146,4,47,"Центр",false,()->center(hall));
+        if(data!=null) text(g,(data.raid()?"РЕЙД  /  ":"")+data.name(),7,9,data.raid()?RED:GOLD,rail-(rail>=218?159:110));
+        String help=CameraKeys.label(CameraKeys.LEFT)+"/"+CameraKeys.label(CameraKeys.RIGHT)+" — поворот   "+
+                CameraKeys.label(CameraKeys.PAN)+" — сдвиг   Колесо — масштаб";
+        if(mx>=right-97 && mx<right-21 && my<=22)
+            tip=CameraKeys.label(CameraKeys.ORBIT)+" — вращать мышью, "+CameraKeys.label(CameraKeys.RESET)+" — сброс";
+        text(g,help,6,height-12,MUTED,rail-10);
+        side(g);
+        if(ticks<noticeUntil && !notice.isEmpty()) {
+            int lines=font.split(Component.literal(notice),rail-24).size();
+            int y=height-27-10*lines;
+            g.fill(5,y-5,rail-5,height-20,0xf0122532);
+            g.drawWordWrap(font,Component.literal(notice),12,y,rail-24,GOLD);
+        }
+        if(!tip.isBlank()) g.renderTooltip(font,Component.literal(tip),mx,my);
+    }
+    @Override public boolean mouseScrolled(double x,double y,double dx,double dy) {
+        if(x<rail) cam.scale(x,y,Math.pow(1.16,dy));
+        else scroll=Math.clamp(scroll-(int)Math.signum(dy)*2,0,Math.max(0,total-rows));
+        return true;
+    }
+    private Survey.Enemy enemyAt(double x,double y) {
+        for(var pin:pins) if(pin.enemy!=null && pin.hit(x,y)) return pin.enemy;
+        return null;
+    }
+    private void command(double x,double y) {
+        for(var pin:pins) if(pin.enemy==null && pin.guard==null && pin.hit(x,y)) {
+            say("Союзники подчиняются своей колонии");return;
+        }
+        var enemy=enemyAt(x,y);
+        BlockPos pos=enemy==null?map.pick(cam,x,y):enemy.pos();
+        if(pos==null) {say("Выберите точку на загруженной карте");return;}
+        waypoint=enemy==null?pos:null;focusEnemy=enemy==null?null:enemy.id();waypointUntil=ticks+160;
+        PacketDistributor.sendToServer(new Request(session,hall,enemy==null?MOVE:ATTACK,pos,"","",0,List.copyOf(group),focusEnemy));
+    }
+    @Override public boolean mouseClicked(double x,double y,int button) {
+        if(button==1) {
+            rightClick=overMap(x,y) && tab==GUARDS && !group.isEmpty() && data!=null;
+            pressX=x;pressY=y;
+        }
+        if(button==0) for(var h:hits) if(h.has(x,y)) {h.act().run();hits.clear();return true;}
+        if(overMap(x,y) && cameraPress(InputConstants.Type.MOUSE.getOrCreate(button),x,y)) return true;
+        if(button!=0) return button==1 && rightClick;
+        if(!overMap(x,y) || data==null) return false;
+        if(tab==GUARDS) {selecting=true;startX=(int)x;startY=(int)y;return true;}
+        for(var pin:pins) if(pin.guard!=null && pin.hit(x,y)) {
+            guards(pin.guard,false);return true;
+        }
+        BlockPos p=map.pick(cam,Math.floor(x)+.5,Math.floor(y)+.5,plan!=null);
+        if(plan!=null) {
+            if(p==null) say("Местность ещё не загружена");
+            else {anchor=p.above(lift);placed=true;confirm=false;materials=null;scroll=0;}
+            return true;
+        }
+        for(var b:data.buildings()) if(Math.abs(px(b.pos())-x)<=7 && Math.abs(py(b.pos())-y)<=7) {
+            select(b);return true;
+        }
+        if(p!=null) for(var b:data.buildings())
+            if(p.getX()>=b.min().getX() && p.getX()<=b.max().getX() &&
+               p.getZ()>=b.min().getZ() && p.getZ()<=b.max().getZ()) {
+                select(b);return true;
+            }
+        if(selected!=null) reset(CITY);
+        return true;
+    }
+    private boolean cameraPress(InputConstants.Key input,double x,double y) {
+        for(var key:new KeyMapping[]{CameraKeys.LEFT,CameraKeys.RIGHT,CameraKeys.ORBIT,CameraKeys.PAN,CameraKeys.RESET}) {
+            if(!key.isActiveAndMatches(input)) continue;
+            if(held.add(key)) {
+                if(key==CameraKeys.RESET) cam.setAngle(0);
+                if(key==CameraKeys.LEFT || key==CameraKeys.RIGHT) {
+                    rotatedAt=System.nanoTime();
+                    cam.rotate(key==CameraKeys.LEFT?-4:4);
+                }
+                prevX=x; prevY=y;
+            }
+            return true;
+        }
+        return false;
+    }
+    private boolean cameraRelease(InputConstants.Key input) {
+        return held.removeIf(key->key.getKey().equals(input));
+    }
+    @Override public boolean keyReleased(int key,int scan,int mods) {
+        return cameraRelease(InputConstants.getKey(key,scan)) || super.keyReleased(key,scan,mods);
+    }
+    @Override public void mouseMoved(double x,double y) {
+        if(rightClick) {
+            if(Math.hypot(x-pressX,y-pressY)<4) return;
+            rightClick=false;
+        }
+        double dx=x-prevX,dy=y-prevY; prevX=x;prevY=y;
+        if(held.contains(CameraKeys.ORBIT)) cam.rotate(dx*.55);
+        if(held.contains(CameraKeys.PAN)) {
+            cam.drag(dx,dy);
+            cam.x=Math.clamp(cam.x,hall.getX()-256.,hall.getX()+256.);
+            cam.z=Math.clamp(cam.z,hall.getZ()-256.,hall.getZ()+256.);
+        }
+    }
+    @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy) {
+        mouseMoved(x,y);
+        return selecting || !held.isEmpty();
+    }
+    @Override public boolean mouseReleased(double x,double y,int button) {
+        boolean camera=cameraRelease(InputConstants.Type.MOUSE.getOrCreate(button));
+        if(button==1 && rightClick) {
+            rightClick=false;
+            if(overMap(x,y) && Math.hypot(x-pressX,y-pressY)<4 && tab==GUARDS && !group.isEmpty()) command(x,y);
+            return true;
+        }
+        if(camera) return true;
+        if(button!=0 || !selecting) return false;
+        selecting=false;
+        if(!hasShiftDown()) group.clear();
+        boolean single=Math.abs(startX-x)+Math.abs(startY-y)<5;
+        for(var pin:pins) {
+            var a=pin.guard;
+            if(a==null) continue;
+            int u=pin.x,v=pin.y;
+            if(single) {
+                if(pin.hit(x,y)) {guards(a,false);break;}
+            } else if(u>=Math.min(x,startX)&&u<=Math.max(x,startX)&&v>=Math.min(y,startY)&&v<=Math.max(y,startY))
+                group.add(a.id());
+        }
+        return true;
+    }
+    @Override public boolean keyPressed(int key,int scan,int mods) {
+        if(key!=256 && cameraPress(InputConstants.getKey(key,scan),mx,my)) return true;
+        if(plan!=null && materials==null && key>=262 && key<=265) {
+            int dx=key==262?1:key==263?-1:0, dz=key==264?1:key==265?-1:0;
+            for(int i=0;i<cam.quadrant();i++) { int old=dx;dx=dz;dz=-old; }
+            BlockPos moved=anchor.offset(dx,0,dz);
+            if(minecraft.level.getChunkSource().hasChunk(moved.getX()>>4,moved.getZ()>>4)) {
+                anchor=moved; placed=true;confirm=false;
+            }
+            return true;
+        }
+        switch(key) {
+            case 256 -> {
+                if(confirm) confirm=false;
+                else if(materials!=null) {materials=null;scroll=0;}
+                else if(plan!=null || selected!=null) reset(tab);
+                else onClose();
+            }
+            default -> {return super.keyPressed(key,scan,mods);}
+        }
+        return true;
+    }
+}

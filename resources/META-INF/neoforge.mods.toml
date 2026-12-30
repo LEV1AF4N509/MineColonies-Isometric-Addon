@@ -1,0 +1,32 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="colonyplan"
+version="0.5.0"
+displayName="Colony Plan"
+description="Изометрический обзор, строительство и наблюдение за стражей из ратуши."
+
+[[dependencies.colonyplan]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+side="BOTH"
+
+[[dependencies.colonyplan]]
+modId="minecolonies"
+type="required"
+versionRange="[1.1.1420,1.2)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.colonyplan]]
+modId="structurize"
+type="required"
+versionRange="[1.0.840,1.1)"
+ordering="AFTER"
+side="BOTH"
+
+
+

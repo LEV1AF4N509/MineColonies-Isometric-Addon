@@ -1,0 +1,51 @@
+package ru.colonyplan;
+
+import com.ldtteam.blockui.BOScreen;
+import com.minecolonies.core.blocks.huts.BlockHutTownHall;
+import com.minecolonies.core.client.gui.townhall.AbstractWindowTownHall;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
+import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+
+final class ClientHooks {
+    private static BlockPos hall;
+    static void install(net.neoforged.bus.api.IEventBus bus) {
+        bus.addListener(CameraKeys::register);
+        bus.addListener(IsometricMap::register);
+        NeoForge.EVENT_BUS.addListener(ClientHooks::interact);
+        NeoForge.EVENT_BUS.addListener(ClientHooks::render);
+        NeoForge.EVENT_BUS.addListener(ClientHooks::click);
+    }
+    private static void interact(PlayerInteractEvent.RightClickBlock e) {
+        if (e.getLevel().isClientSide() && e.getLevel().getBlockState(e.getPos()).getBlock() instanceof BlockHutTownHall)
+            hall = e.getPos().immutable();
+    }
+    private static boolean visible(Screen s) {
+        return hall != null && s instanceof BOScreen bo && bo.getWindow() instanceof AbstractWindowTownHall;
+    }
+    private static boolean inside(double x, double y) {
+        return x >= 4 && x < 97 && y >= 4 && y < 22;
+    }
+    private static void render(ScreenEvent.Render.Post e) {
+        if (!visible(e.getScreen())) return;
+        var g = e.getGuiGraphics();
+        g.pose().pushPose();
+        g.pose().translate(0,0,500);
+        g.fill(4,4,97,22,inside(e.getMouseX(),e.getMouseY()) ? 0xff28665c : 0xff142e36);
+        g.renderOutline(4,4,93,18,0xff75debf);
+        g.drawCenteredString(Minecraft.getInstance().font, "Изометрия", 50,9,0xffedfff5);
+        g.pose().popPose();
+    }
+    private static void click(ScreenEvent.MouseButtonPressed.Pre e) {
+        if (visible(e.getScreen()) && e.getButton() == 0 && inside(e.getMouseX(), e.getMouseY())) {
+            e.setCanceled(true);
+            Minecraft.getInstance().setScreen(new PlannerScreen(hall));
+        }
+    }
+    static void receive(ColonyPlan.Response a) {
+        if (Minecraft.getInstance().screen instanceof PlannerScreen s) s.receive(a);
+    }
+}

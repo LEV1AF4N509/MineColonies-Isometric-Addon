@@ -1,0 +1,122 @@
+package ru.colonyplan;
+
+import com.minecolonies.api.colony.IColonyManager;
+import com.minecolonies.api.colony.permissions.Action;
+import com.minecolonies.core.blocks.huts.BlockHutTownHall;
+import com.mojang.logging.LogUtils;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.neoforged.neoforge.network.registration.HandlerThread;
+import java.util.WeakHashMap;
+import java.util.List;
+import java.util.UUID;
+import net.neoforged.neoforge.common.NeoForge;
+
+@Mod("colonyplan")
+public final class ColonyPlan {
+    public ColonyPlan(IEventBus bus, Dist dist) {
+        bus.addListener(ColonyPlan::network);
+        NeoForge.EVENT_BUS.addListener(Orders::tick);
+        NeoForge.EVENT_BUS.addListener(Orders::stop);
+        if (dist == Dist.CLIENT) ClientHooks.install(bus);
+    }
+
+    static final int VIEW = 0, PLACE = 1, UPGRADE = 2, MOVE = 3, ATTACK = 4;
+    record Request(int session, BlockPos hall, int action, BlockPos target, String pack,
+                   String path, int rotation, List<Integer> guards, UUID enemy) implements CustomPacketPayload {
+        Request(int session,BlockPos hall,int action,BlockPos target,String pack,String path,int rotation) {
+            this(session,hall,action,target,pack,path,rotation,List.of(),null);
+        }
+        static final Type<Request> ID = new Type<>(ResourceLocation.fromNamespaceAndPath("colonyplan", "request"));
+        public Type<Request> type() { return ID; }
+        static final StreamCodec<RegistryFriendlyByteBuf, Request> CODEC = StreamCodec.of((b, q) -> {
+            b.writeInt(q.session);
+            b.writeBlockPos(q.hall);
+            b.writeByte(q.action);
+            b.writeBlockPos(q.target);
+            b.writeUtf(q.pack, 128);
+            b.writeUtf(q.path, 384);
+            b.writeByte(q.rotation);
+            b.writeVarInt(q.guards.size());
+            for(int id:q.guards) b.writeVarInt(id);
+            if(q.action==ATTACK) b.writeUUID(q.enemy);
+        }, b -> new Request(b.readInt(), b.readBlockPos(), b.readByte(),
+                b.readBlockPos(), b.readUtf(128), b.readUtf(384), b.readByte(),b));
+        private Request(int session,BlockPos hall,int action,BlockPos target,String pack,String path,int rotation,RegistryFriendlyByteBuf b) {
+            this(session,hall,action,target,pack,path,rotation,readIds(b),action==ATTACK?b.readUUID():null);
+        }
+        static List<Integer> readIds(RegistryFriendlyByteBuf b) {
+            int n=b.readVarInt();
+            if(n<0 || n>256) throw new io.netty.handler.codec.DecoderException("guard count");
+            var ids=new java.util.ArrayList<Integer>(n);
+            for(int i=0;i<n;i++) ids.add(b.readVarInt());
+            return ids;
+        }
+    }
+    record Response(int session, Survey survey, String message, boolean command) implements CustomPacketPayload {
+        static final Type<Response> ID = new Type<>(ResourceLocation.fromNamespaceAndPath("colonyplan", "response"));
+        public Type<Response> type() { return ID; }
+        static final StreamCodec<RegistryFriendlyByteBuf, Response> CODEC = StreamCodec.of((b, a) -> {
+            b.writeInt(a.session);
+            b.writeBoolean(a.survey != null);
+            if (a.survey != null) a.survey.write(b);
+            b.writeUtf(a.message);
+            b.writeBoolean(a.command);
+        }, b -> new Response(b.readInt(), b.readBoolean() ? Survey.read(b) : null, b.readUtf(), b.readBoolean()));
+    }
+
+    private static void network(RegisterPayloadHandlersEvent e) {
+        var registrar = e.registrar("4").executesOn(HandlerThread.MAIN);
+        registrar.playToServer(Request.ID, Request.CODEC, ColonyPlan::handle);
+        registrar.playToClient(Response.ID, Response.CODEC, (a, ctx) -> ClientHooks.receive(a));
+    }
+
+    // Only the server thread accesses this state. New player instances have fresh limits.
+    private static final WeakHashMap<ServerPlayer, long[]> limits = new WeakHashMap<>();
+    private static void handle(Request q, IPayloadContext ctx) {
+        if (!(ctx.player() instanceof ServerPlayer p)) return;
+        boolean command = q.action != VIEW;
+        long[] next = limits.computeIfAbsent(p, ignored -> new long[3]);
+        long now = p.serverLevel().getGameTime();
+        int slot = q.action==MOVE || q.action==ATTACK ? 2 : command ? 1 : 0;
+        if (now < next[slot]) {
+            if (command) ctx.reply(new Response(q.session, null, "Подождите секунду перед следующим заказом", true));
+            return;
+        }
+        next[slot] = now + (slot==1 ? 15 : 5);
+        var world = p.serverLevel();
+        try {
+            if (p.isAlive() && !p.isSpectator() && p.canInteractWithBlock(q.hall, 2.0)
+                    && world.getBlockState(q.hall).getBlock() instanceof BlockHutTownHall) {
+                var colony = IColonyManager.getInstance().getColonyByPosFromWorld(world, q.hall);
+                if (colony != null && colony.getServerBuildingManager().getTownHall() != null
+                        && q.hall.equals(colony.getServerBuildingManager().getTownHall().getPosition())
+                        && colony.getPermissions().hasPermission(p, Action.ACCESS_HUTS)
+                        && colony.getPermissions().isColonyMember(p)) {
+                    String result = switch (q.action) {
+                        case VIEW -> "";
+                        case MOVE,ATTACK -> Orders.give(p,colony,q);
+                        case PLACE -> Construction.place(p, colony, q.target, q.pack, q.path, q.rotation);
+                        case UPGRADE -> Construction.upgrade(p, colony, q.target);
+                        default -> "Неизвестная команда";
+                    };
+                    ctx.reply(new Response(q.session, Survey.capture(colony), result, command));
+                    return;
+                }
+            }
+            ctx.reply(new Response(q.session, null, "Нужны доступ к колонии и близость к её ратуше", command));
+        } catch (RuntimeException ex) {
+            LogUtils.getLogger().error("Colony Plan could not process request {}", q.action, ex);
+            ctx.reply(new Response(q.session, null, "Ошибка обзора. Проверьте журнал сервера", command));
+        }
+    }
+}

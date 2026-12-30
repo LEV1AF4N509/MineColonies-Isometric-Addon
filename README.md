@@ -1,0 +1,65 @@
+# MineColonies Isometric Addon
+
+**[Download the mod · Скачать мод (JAR, 0.5.0)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.5.0.jar)**  ·  [Releases](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
+
+Plan your town and direct its guards from the town hall. This unofficial **Minecraft Java 1.21.1** addon appears in the mod list as **Colony Plan**. The map follows the day and night cycle while the game keeps running.
+
+![Isometric town hall view in daylight](day.png)
+
+## Install
+
+1. Set up **NeoForge** and [MineColonies](https://www.curseforge.com/minecraft/mc-mods/minecolonies) with its dependencies, including [Structurize](https://www.curseforge.com/minecraft/mc-mods/structurize).
+2. Put `colonyplan-0.5.0.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. For multiplayer, install the same version on both sides.
+3. Right-click your town hall and choose **Изометрия** in the top left. The planner currently uses Russian interface text. Camera key bindings have English and Russian labels.
+
+| Tested setup | Version |
+| --- | --- |
+| Minecraft Java / Java runtime | 1.21.1 / 21 |
+| NeoForge | 21.1.268 |
+| MineColonies | 1.1.1420 |
+| Structurize | 1.0.840 |
+| Rival Colonies | Optional at runtime, tested with and without 0.9.0 |
+
+**Single-player tested.** Dedicated servers have not been verified. Back up your world before trying the mod. Only loaded chunks appear on the map.
+
+## Controls
+
+| Action | Default |
+| --- | --- |
+| Rotate / reset | Q and E or middle mouse drag / Home |
+| Pan / zoom | Right mouse drag / scroll wheel |
+| Inspect or place a blueprint | Left click, then arrow keys and Y − / Y + to adjust |
+| Select guards | Left click or drag a box in **Стража**. Shift toggles individual guards |
+| Move / attack | Right-click clear ground inside the colony or a hostile unit |
+
+Open **Строить** to preview a hut and check materials. In survival, carry the hut block. Confirming a placement can install the block even if MineColonies declines the work order. Camera controls can be rebound in Minecraft's controls menu.
+
+| Night lighting | Guard orders |
+| --- | --- |
+| ![Torchlight in town](night.png) | ![Guards pursuing a zombie](guards.png) |
+
+## Установка
+
+1. Установите NeoForge для Minecraft 1.21.1, MineColonies и его зависимости, включая Structurize. Проверенные версии указаны выше. Rival Colonies для игры не обязателен.
+2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. Для сетевой игры нужна одинаковая версия у игроков и на сервере. Проверка проводилась в одиночной игре.
+3. Сделайте резервную копию мира. Нажмите ПКМ по блоку своей ратуши и выберите **«Изометрия»** слева сверху. Время в мире продолжает идти.
+
+### Строительство
+
+Откройте **«Строить»**, выберите стиль и хижину. Наведите курсор на площадку и нажмите ЛКМ. Золотой контур отмечает опору, бирюзовый — блок хижины. Листва временно скрывается, красным подсвечены препятствия. Стрелки сдвигают проект, кнопки **Y −** и **Y +** меняют высоту.
+
+Нажмите **«Показать ресурсы»** для оценки материалов. В выживании положите блок хижины в инвентарь. Если MineColonies отклонит заказ, установленный блок может остаться на месте. Проверьте сообщение в чате и повторите заказ через вкладку **«Здания»**.
+
+![Привязка башни и подсветка препятствий](building.png)
+
+### Оборона
+
+На вкладке **«Стража»** выберите бойца ЛКМ или обведите отряд рамкой. Shift меняет состав группы. Короткий ПКМ по земле отдаёт приказ идти, по противнику — атаковать. Приказы действуют до 60 секунд, в том числе вне рейда. Нужно право на сбор стражи. Союзников можно осматривать, командовать можно своей стражей.
+
+Золотая линия ведёт к месту сбора, красная — к врагу. Пунктир показывает направление на участке, где путь ещё неизвестен. При приближении портреты сменяются моделями. Поворачивайте камеру клавишами **Q / E** или средней кнопкой мыши, перемещайте зажатой ПКМ, меняйте масштаб колесом. **Home** возвращает исходный угол.
+
+---
+
+[Build from source](BUILD.md) · [Report a bug](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/issues)
+
+SHA-256 · `00cb1cd4728f182eca3033499da50fdf11d38a6e4fd6d2b2c09104fc82371ece`
