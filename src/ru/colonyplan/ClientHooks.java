@@ -15,9 +15,19 @@ final class ClientHooks {
     static void install(net.neoforged.bus.api.IEventBus bus) {
         bus.addListener(CameraKeys::register);
         bus.addListener(IsometricMap::register);
+        bus.addListener(UnitOutline::register);
         NeoForge.EVENT_BUS.addListener(ClientHooks::interact);
+        NeoForge.EVENT_BUS.addListener(ClientHooks::shortcut);
         NeoForge.EVENT_BUS.addListener(ClientHooks::render);
         NeoForge.EVENT_BUS.addListener(ClientHooks::click);
+    }
+    private static void shortcut(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
+        var mc=Minecraft.getInstance();
+        while(CameraKeys.OPEN.consumeClick()) {
+            if(mc.screen==null && mc.getOverlay()==null && mc.player!=null && mc.player.isAlive()
+                    && !mc.player.isSpectator() && mc.level!=null)
+                mc.setScreen(new PlannerScreen(mc.player.blockPosition(),true));
+        }
     }
     private static void interact(PlayerInteractEvent.RightClickBlock e) {
         if (e.getLevel().isClientSide() && e.getLevel().getBlockState(e.getPos()).getBlock() instanceof BlockHutTownHall)

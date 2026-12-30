@@ -30,7 +30,7 @@ public final class ColonyPlan {
         if (dist == Dist.CLIENT) ClientHooks.install(bus);
     }
 
-    static final int VIEW = 0, PLACE = 1, UPGRADE = 2, MOVE = 3, ATTACK = 4;
+    static final int VIEW = 0, PLACE = 1, UPGRADE = 2, MOVE = 3, ATTACK = 4, OPEN=5;
     record Request(int session, BlockPos hall, int action, BlockPos target, String pack,
                    String path, int rotation, List<Integer> guards, UUID enemy) implements CustomPacketPayload {
         Request(int session,BlockPos hall,int action,BlockPos target,String pack,String path,int rotation) {
@@ -62,7 +62,10 @@ public final class ColonyPlan {
             return ids;
         }
     }
-    record Response(int session, Survey survey, String message, boolean command) implements CustomPacketPayload {
+    record Response(int session, Survey survey, String message, boolean command,BlockPos hall) implements CustomPacketPayload {
+        Response(int session,Survey survey,String message,boolean command) {
+            this(session,survey,message,command,BlockPos.ZERO);
+        }
         static final Type<Response> ID = new Type<>(ResourceLocation.fromNamespaceAndPath("colonyplan", "response"));
         public Type<Response> type() { return ID; }
         static final StreamCodec<RegistryFriendlyByteBuf, Response> CODEC = StreamCodec.of((b, a) -> {
@@ -71,11 +74,12 @@ public final class ColonyPlan {
             if (a.survey != null) a.survey.write(b);
             b.writeUtf(a.message);
             b.writeBoolean(a.command);
-        }, b -> new Response(b.readInt(), b.readBoolean() ? Survey.read(b) : null, b.readUtf(), b.readBoolean()));
+            b.writeBlockPos(a.hall);
+        }, b -> new Response(b.readInt(), b.readBoolean() ? Survey.read(b) : null, b.readUtf(), b.readBoolean(),b.readBlockPos()));
     }
 
     private static void network(RegisterPayloadHandlersEvent e) {
-        var registrar = e.registrar("4").executesOn(HandlerThread.MAIN);
+        var registrar = e.registrar("5").executesOn(HandlerThread.MAIN);
         registrar.playToServer(Request.ID, Request.CODEC, ColonyPlan::handle);
         registrar.playToClient(Response.ID, Response.CODEC, (a, ctx) -> ClientHooks.receive(a));
     }
@@ -84,7 +88,7 @@ public final class ColonyPlan {
     private static final WeakHashMap<ServerPlayer, long[]> limits = new WeakHashMap<>();
     private static void handle(Request q, IPayloadContext ctx) {
         if (!(ctx.player() instanceof ServerPlayer p)) return;
-        boolean command = q.action != VIEW;
+        boolean command = q.action != VIEW && q.action!=OPEN;
         long[] next = limits.computeIfAbsent(p, ignored -> new long[3]);
         long now = p.serverLevel().getGameTime();
         int slot = q.action==MOVE || q.action==ATTACK ? 2 : command ? 1 : 0;
@@ -95,25 +99,27 @@ public final class ColonyPlan {
         next[slot] = now + (slot==1 ? 15 : 5);
         var world = p.serverLevel();
         try {
-            if (p.isAlive() && !p.isSpectator() && p.canInteractWithBlock(q.hall, 2.0)
-                    && world.getBlockState(q.hall).getBlock() instanceof BlockHutTownHall) {
-                var colony = IColonyManager.getInstance().getColonyByPosFromWorld(world, q.hall);
-                if (colony != null && colony.getServerBuildingManager().getTownHall() != null
-                        && q.hall.equals(colony.getServerBuildingManager().getTownHall().getPosition())
+            if (p.isAlive() && !p.isSpectator()) {
+                var colony = IColonyManager.getInstance().getColonyByPosFromWorld(world,p.blockPosition());
+                var town=colony==null?null:colony.getServerBuildingManager().getTownHall();
+                if (town!=null && colony.isCoordInColony(world,p.blockPosition())
+                        && (q.action==OPEN || q.hall.equals(town.getPosition()))
+                        && (!world.isLoaded(town.getPosition()) ||
+                            world.getBlockState(town.getPosition()).getBlock() instanceof BlockHutTownHall)
                         && colony.getPermissions().hasPermission(p, Action.ACCESS_HUTS)
                         && colony.getPermissions().isColonyMember(p)) {
                     String result = switch (q.action) {
-                        case VIEW -> "";
+                        case VIEW,OPEN -> "";
                         case MOVE,ATTACK -> Orders.give(p,colony,q);
                         case PLACE -> Construction.place(p, colony, q.target, q.pack, q.path, q.rotation);
                         case UPGRADE -> Construction.upgrade(p, colony, q.target);
                         default -> "Неизвестная команда";
                     };
-                    ctx.reply(new Response(q.session, Survey.capture(colony), result, command));
+                    ctx.reply(new Response(q.session, Survey.capture(colony), result, command,town.getPosition()));
                     return;
                 }
             }
-            ctx.reply(new Response(q.session, null, "Нужны доступ к колонии и близость к её ратуше", command));
+            ctx.reply(new Response(q.session, null, "Войдите на территорию своей колонии с доступом к ратуше", command));
         } catch (RuntimeException ex) {
             LogUtils.getLogger().error("Colony Plan could not process request {}", q.action, ex);
             ctx.reply(new Response(q.session, null, "Ошибка обзора. Проверьте журнал сервера", command));

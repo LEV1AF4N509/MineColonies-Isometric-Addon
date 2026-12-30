@@ -1,16 +1,16 @@
 # MineColonies Isometric Addon
 
-**[Download the mod · Скачать мод (JAR, 0.5.0)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.5.0.jar)**  ·  [Releases](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
+**[Download the mod · Скачать мод (JAR, 0.6.0)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.6.0.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
 
-Plan your town and direct its guards from the town hall. This unofficial **Minecraft Java 1.21.1** addon appears in the mod list as **Colony Plan**. The map follows the day and night cycle while the game keeps running.
+Plan your town and direct its guards from an isometric map. This unofficial **Minecraft Java 1.21.1** addon appears in the mod list as **Colony Plan**. The map follows the day and night cycle while the game keeps running.
 
 ![Isometric town hall view in daylight](day.png)
 
 ## Install
 
 1. Set up **NeoForge** and [MineColonies](https://www.curseforge.com/minecraft/mc-mods/minecolonies) with its dependencies, including [Structurize](https://www.curseforge.com/minecraft/mc-mods/structurize).
-2. Put `colonyplan-0.5.0.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. For multiplayer, install the same version on both sides.
-3. Right-click your town hall and choose **Изометрия** in the top left. The planner currently uses Russian interface text. Camera key bindings have English and Russian labels.
+2. Put `colonyplan-0.6.0.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. For multiplayer, install the same version on both sides.
+3. Press **I** inside your colony or right-click your town hall and choose **Изометрия** in the top left. You need colony membership and hut access. The shortcut centers the camera on your character, who can still take damage. Use **Центр** to return the view to the town hall. The planner currently uses Russian interface text. Camera key bindings have English and Russian labels.
 
 | Tested setup | Version |
 | --- | --- |
@@ -26,11 +26,15 @@ Plan your town and direct its guards from the town hall. This unofficial **Minec
 
 | Action | Default |
 | --- | --- |
+| Open the map inside your colony | I (rebind in Minecraft controls) |
+| Collapse or expand the side panel | ▶ / ◀ at the top of the panel |
 | Rotate / reset | Q and E or middle mouse drag / Home |
 | Pan / zoom | Right mouse drag / scroll wheel |
 | Inspect or place a blueprint | Left click, then arrow keys and Y − / Y + to adjust |
 | Select guards | Left click or drag a box in **Стража**. Shift toggles individual guards |
 | Move / attack | Right-click clear ground inside the colony or a hostile unit |
+
+In **Здания**, click **Порядок** to cycle between lowest level first, highest level first and the original order. The **Строить** tab lists huts in your inventory first.
 
 Open **Строить** to preview a hut and check materials. In survival, carry the hut block. Confirming a placement can install the block even if MineColonies declines the work order. Camera controls can be rebound in Minecraft's controls menu.
 
@@ -42,7 +46,14 @@ Open **Строить** to preview a hut and check materials. In survival, carry
 
 1. Установите NeoForge для Minecraft 1.21.1, MineColonies и его зависимости, включая Structurize. Проверенные версии указаны выше. Rival Colonies для игры не обязателен.
 2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. Для сетевой игры нужна одинаковая версия у игроков и на сервере. Проверка проводилась в одиночной игре.
-3. Сделайте резервную копию мира. Нажмите ПКМ по блоку своей ратуши и выберите **«Изометрия»** слева сверху. Время в мире продолжает идти.
+3. Сделайте резервную копию мира. На территории своей колонии нажмите **I** (латинская клавиша). Можно также нажать ПКМ по ратуше и выбрать **«Изометрия»** слева сверху. Нужно состоять в колонии и иметь право доступа к хижинам. Камера откроется у персонажа. Кнопка **«Центр»** вернёт её к ратуше. Игра не останавливается, персонаж может получить урон.
+
+### Что изменилось в 0.6.0
+
+- Клавишу **I** можно заменить в настройках управления Minecraft. Найдите «Открыть изометрию в колонии».
+- Нажмите **▶**, чтобы убрать боковую панель, и **◀**, чтобы вернуть её.
+- Во вкладке **«Здания»** нажимайте **«Порядок»**, чтобы увидеть сначала низкие уровни, затем высокие и вернуться к исходному списку. Во вкладке **«Строить»** первыми идут хижины, блоки которых есть в инвентаре.
+- Цветной контур помогает увидеть бойцов за деревьями и стенами. При движении отряда стражники сохраняют подходящие маршруты и по возможности занимают соседние свободные места.
 
 ### Строительство
 
@@ -62,4 +73,4 @@ Open **Строить** to preview a hut and check materials. In survival, carry
 
 [Build from source](BUILD.md) · [Report a bug](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/issues)
 
-SHA-256 · `00cb1cd4728f182eca3033499da50fdf11d38a6e4fd6d2b2c09104fc82371ece`
+[Downloads and SHA-256 checksums · Обе версии и контрольные суммы](downloads/README.md)

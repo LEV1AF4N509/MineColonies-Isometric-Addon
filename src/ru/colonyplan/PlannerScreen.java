@@ -16,7 +16,8 @@ final class PlannerScreen extends Screen {
     static final int TEXT=0xffedf5f4, MUTED=0xffa4bdc8, GOLD=0xffffd485, MINT=0xff77e4c4,
             BG=0xff101e29, PANEL=0xff192e3c, ACTIVE=0xff22665c, RED=0xffff937c;
     final IsoCamera cam=new IsoCamera();
-    final BlockPos hall;
+    BlockPos hall;
+    private boolean locateHall;
     final int session=new Random().nextInt();
     IsometricMap map;
     Survey data;
@@ -27,6 +28,13 @@ final class PlannerScreen extends Screen {
     List<Blueprints.Material> materials;
     List<String> styles;
     List<Blueprints.Plan> plans=List.of();
+    private List<Blueprints.Plan> catalogPlans=List.of();
+    private final Map<net.minecraft.world.item.Item,Integer> owned=new HashMap<>();
+    private int inventoryVersion=-1;
+    boolean collapsed;
+    int sortMode;
+    private List<Survey.Building> buildings=List.of();
+    private final UnitOutline outlines=new UnitOutline();
     int tab, rail, style, scroll, rows, total, ticks, responseTick, serial, catalogId, noticeUntil;
     int level, rotation, mx, my, startX, startY;
     BlockPos anchor;
@@ -172,6 +180,16 @@ final class PlannerScreen extends Screen {
             if(UnitModels.draw(g,cam,pin.entityId)) rendered.add(pin.entityId);
     }
     void units(GuiGraphics g) {
+        if(!rendered.isEmpty()) {
+            Map<Integer,List<Integer>> groups=new LinkedHashMap<>();
+            for(var pin:pins) if(rendered.contains(pin.entityId)) {
+                boolean selected=pin.guard!=null?group.contains(pin.guard.id()):
+                    pin.enemy!=null && pin.enemy.id().equals(focusEnemy) && ticks<waypointUntil;
+                int color=selected?(pin.enemy!=null?GOLD:TEXT):pin.color();
+                groups.computeIfAbsent(color,k->new ArrayList<>()).add(pin.entityId);
+            }
+            outlines.draw(g,cam,groups);
+        }
         for(var pin:pins) {
             int x=pin.baseX,y=pin.baseY;
             int n=Math.max(Math.abs(x-pin.x),Math.abs(y-pin.y));
@@ -188,7 +206,7 @@ final class PlannerScreen extends Screen {
             if(rendered.contains(pin.entityId)) {
                 int color=selected?(pin.enemy!=null?GOLD:TEXT):pin.color();
                 g.fill(x-8,y+15,x+8,y+17,pin.color());
-                if(selected || hover) g.renderOutline(x-15,y-18,30,36,color);
+                if(hover) g.renderOutline(x-15,y-18,30,36,color);
                 if(pin.labels||hover||selected) Portraits.label(g,pin.role,x,y-8,color);
                 y+=8;
             } else portraits.draw(g,pin.entityId,pin.role,x,y,pin.color(),selected,pin.enemy!=null,pin.labels||hover||selected);
@@ -207,8 +225,12 @@ final class PlannerScreen extends Screen {
         boolean has(double px,double py) {return px>=x && px<x+w && py>=y && py<y+h;}
     }
     PlannerScreen(BlockPos hall) {
+        this(hall,false);
+    }
+    PlannerScreen(BlockPos hall,boolean locateHall) {
         super(Component.literal("Изометрия"));
         this.hall=hall;
+        this.locateHall=locateHall;
         center(hall);
     }
     void center(BlockPos p) {
@@ -216,8 +238,7 @@ final class PlannerScreen extends Screen {
     }
     @Override public boolean isPauseScreen() {return false;}
     @Override protected void init() {
-        rail=width-Math.clamp(width/3,158,213);
-        cam.midX=rail*.5; cam.midY=height*.5;
+        resizeMap();
         if(map==null) {
             map=new IsometricMap();
             styles=Blueprints.packs();
@@ -225,17 +246,22 @@ final class PlannerScreen extends Screen {
             poll();
         }
     }
+    private void resizeMap() {
+        rail=collapsed?width:width-Math.clamp(width/3,158,213);
+        cam.midX=rail*.5; cam.midY=height*.5;
+    }
     @Override public void removed() {
         serial++; catalogId++;
         held.clear();
         if(map!=null) map.close();
+        outlines.close();
         map=null;
     }
     void poll() {
-        PacketDistributor.sendToServer(new Request(session,hall,VIEW,hall,"","",0));
+        PacketDistributor.sendToServer(new Request(session,hall,locateHall?OPEN:VIEW,hall,"","",0));
     }
     @Override public void tick() {
-        if(minecraft.player==null || !minecraft.player.isAlive() || !minecraft.player.canInteractWithBlock(hall,2)) {
+        if(minecraft.player==null || !minecraft.player.isAlive() || minecraft.player.isSpectator()) {
             onClose(); return;
         }
         if(++ticks%(tab==GUARDS || data!=null && data.raid()?10:30)==0) poll();
@@ -261,8 +287,10 @@ final class PlannerScreen extends Screen {
             }
             return;
         }
+        if(locateHall) {hall=a.hall();locateHall=false;}
         boolean first=data==null;
         data=a.survey();
+        sortBuildings();
         if(first) {
             var town=find(hall);
             if(town!=null) style=Math.max(0,styles.indexOf(town.pack()));
@@ -288,14 +316,31 @@ final class PlannerScreen extends Screen {
     }
     void catalog(int step) {
         style=Math.floorMod(style+step,styles.size());
-        plans=List.of(); scroll=0; indexing=true;
+        plans=catalogPlans=List.of(); scroll=0; indexing=true;
         int n=++catalogId;
         Blueprints.catalog(styles.get(style)).whenComplete((list,error)->{
             if(n!=catalogId) return;
             indexing=false;
-            if(error==null) plans=list;
+            if(error==null) {catalogPlans=list;inventoryVersion=-1; prioritize();}
             else {say("Не удалось прочитать стиль"); LogUtils.getLogger().warn("Catalog",error);}
         });
+    }
+    private void prioritize() {
+        if(minecraft.player==null) return;
+        var inv=minecraft.player.getInventory();
+        if(inventoryVersion==inv.getTimesChanged()) return;
+        inventoryVersion=inv.getTimesChanged();
+        owned.clear();
+        for(int i=0;i<inv.getContainerSize();i++) {
+            var stack=inv.getItem(i);
+            if(!stack.isEmpty()) owned.merge(stack.getItem(),stack.getCount(),Integer::sum);
+        }
+        plans=catalogPlans.stream().sorted(Comparator.comparing(p->!owned.containsKey(p.hut()))).toList();
+    }
+    private void sortBuildings() {
+        if(sortMode==0) {buildings=data.buildings();return;}
+        var byLevel=Comparator.comparingInt(Survey.Building::level);
+        buildings=data.buildings().stream().sorted(sortMode==1?byLevel:byLevel.reversed()).toList();
     }
     static String tr(String s) {return s.isBlank()?"—":Component.translatable(s).getString();}
     void select(Survey.Building b) {
@@ -420,10 +465,13 @@ final class PlannerScreen extends Screen {
         } else if(tab==GUARDS) guardPanel(g,x,w);
         else if(plan!=null || selected!=null) project(g,x,w);
         else if(tab==CITY) {
-            text(g,"Постройки  /  "+data.buildings().size(),x,36,GOLD,w);
+            String order=switch(sortMode){case 1->"Уровень ↑";case 2->"Уровень ↓";default->"Порядок";};
+            text(g,"Всего "+buildings.size(),x,37,GOLD,w-77);
+            button(g,x+w-76,32,76,order,sortMode!=0,()->{sortMode=(sortMode+1)%3;scroll=0;sortBuildings();});
+            if(mx>=x+w-76 && my>=32 && my<50) tip="По уровню: сначала низкие, высокие, исходный порядок";
             list(g,53,data.buildings().size(),18);
             for(int i=scroll;i<Math.min(scroll+rows,total);i++) {
-                var b=data.buildings().get(i);
+                var b=buildings.get(i);
                 row(g,53+(i-scroll)*18,tr(b.name()),(b.ordered()?"+  ":"")+b.level(),false,()->select(b));
             }
         } else if(styles.isEmpty()) text(g,"Нет доступных стилей",x,38,MUTED,w);
@@ -431,11 +479,15 @@ final class PlannerScreen extends Screen {
             button(g,x,32,18,"<",false,()->catalog(-1));
             button(g,x+w-18,32,18,">",false,()->catalog(1));
             text(g,styles.get(style),x+23,37,GOLD,w-46);
+            prioritize();
             list(g,56,plans.size(),18);
             if(plans.isEmpty()) text(g,indexing?"Чтение схем…":"Нет доступных зданий",x,61,MUTED,w);
             for(int i=scroll;i<Math.min(scroll+rows,total);i++) {
                 var p=plans.get(i);
-                row(g,56+(i-scroll)*18,p.name(),">",false,()->choose(p));
+                int count=owned.getOrDefault(p.hut(),0);
+                int rowY=56+(i-scroll)*18;
+                row(g,rowY,p.name(),count>0?"×"+count:">",count>0,()->choose(p));
+                if(count>0 && mx>=rail && my>=rowY && my<rowY+18) tip="В инвентаре: "+count;
             }
         }
     }
@@ -556,19 +608,21 @@ final class PlannerScreen extends Screen {
         map.render(g,cam,showModel?anchor:null,rail,height,()->models(g));
         markers(g);
         g.disableScissor();
-        int right=rail-5;
+        button(g,rail-24,4,19,collapsed?"◀":"▶",collapsed,()->{collapsed=!collapsed;resizeMap();});
+        if(mx>=rail-24 && my<23) tip=collapsed?"Развернуть панель":"Свернуть панель";
+        int right=rail-26;
         button(g,right-18,4,18,"×",false,this::onClose);
         button(g,right-40,4,19,">",false,()->cam.rotate(90));
         button(g,right-76,4,34,(Math.round(cam.angle())%360)+"°",false,()->cam.setAngle(0));
         button(g,right-97,4,19,"<",false,()->cam.rotate(-90));
-        if(rail>=218) button(g,right-146,4,47,"Центр",false,()->center(hall));
-        if(data!=null) text(g,(data.raid()?"РЕЙД  /  ":"")+data.name(),7,9,data.raid()?RED:GOLD,rail-(rail>=218?159:110));
+        if(rail>=239) button(g,right-146,4,47,"Центр",false,()->center(hall));
+        if(data!=null) text(g,(data.raid()?"РЕЙД  /  ":"")+data.name(),7,9,data.raid()?RED:GOLD,rail-(rail>=239?180:131));
         String help=CameraKeys.label(CameraKeys.LEFT)+"/"+CameraKeys.label(CameraKeys.RIGHT)+" — поворот   "+
                 CameraKeys.label(CameraKeys.PAN)+" — сдвиг   Колесо — масштаб";
         if(mx>=right-97 && mx<right-21 && my<=22)
             tip=CameraKeys.label(CameraKeys.ORBIT)+" — вращать мышью, "+CameraKeys.label(CameraKeys.RESET)+" — сброс";
         text(g,help,6,height-12,MUTED,rail-10);
-        side(g);
+        if(!collapsed) side(g);
         if(ticks<noticeUntil && !notice.isEmpty()) {
             int lines=font.split(Component.literal(notice),rail-24).size();
             int y=height-27-10*lines;

@@ -32,7 +32,7 @@ import java.util.concurrent.CompletableFuture;
 
 /** Client only. Does not change the player's active Structurize pack or Build Tool preview. */
 final class Blueprints {
-    record Plan(String pack, String path, String name, int maxLevel) {
+    record Plan(String pack, String path, String name, int maxLevel, net.minecraft.world.item.Item hut) {
         String path(int level) { return BlueprintIndex.atLevel(path, level); }
     }
 
@@ -66,7 +66,7 @@ final class Blueprints {
             String name = hut.getName().getString();
             int variant = variants.merge(name, 1, Integer::sum);
             if (variant > 1) name += " (" + variant + ")";
-            list.add(new Plan(pack, entry.path(), name, entry.maxLevel()));
+            list.add(new Plan(pack, entry.path(), name, entry.maxLevel(),hut.asItem()));
         }
         list.sort(Comparator.comparing(Plan::name, String.CASE_INSENSITIVE_ORDER));
         return List.copyOf(list);

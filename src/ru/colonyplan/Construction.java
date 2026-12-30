@@ -22,7 +22,7 @@ import net.neoforged.neoforge.items.wrapper.InvWrapper;
 
 import java.util.regex.Pattern;
 
-/** Server thread only. The caller verifies proximity to this colony's town hall. */
+/** Server thread only. The caller verifies territory, membership and town hall access. */
 final class Construction {
     private Construction() {}
 

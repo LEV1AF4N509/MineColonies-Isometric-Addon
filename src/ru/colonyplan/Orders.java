@@ -4,12 +4,18 @@ import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.colonyEvents.IColonyRaidEvent;
 import com.minecolonies.api.colony.permissions.Action;
 import com.minecolonies.api.entity.ai.combat.CombatAIStates;
+import com.minecolonies.api.entity.ai.statemachine.AIEventTarget;
 import com.minecolonies.api.entity.ai.statemachine.AIOneTimeEventTarget;
+import com.minecolonies.api.entity.ai.statemachine.states.AIBlockingEventType;
 import com.minecolonies.api.entity.ai.statemachine.states.AIWorkerState;
+import com.minecolonies.api.entity.ai.statemachine.states.IAIState;
 import com.minecolonies.api.entity.mobs.AbstractEntityMinecoloniesRaider;
 import com.minecolonies.core.entity.citizen.EntityCitizen;
 import com.minecolonies.core.entity.ai.workers.guard.AbstractEntityAIGuard;
+import com.minecolonies.core.entity.pathfinding.pathjobs.IDestinationPathJob;
+import com.minecolonies.core.entity.pathfinding.pathresults.PathResult;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -29,7 +35,58 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import java.util.*;
 
 final class Orders {
-    private record Order(IColony colony, int citizen, UUID player, BlockPos pos, UUID enemy, long expires) {}
+    private record Order(IColony colony, int citizen, UUID player, BlockPos pos, UUID enemy, long expires, Movement movement) {}
+
+    private static final class Movement {
+        private PathResult<?> requested;
+        private long nextAttempt;
+        private BlockPos lastStart;
+        private int retryDelay=20;
+        private Runnable detach;
+
+        void deferPatrol(EntityCitizen guard) {
+            if(!(guard.getCitizenData().getJob().getWorkerAI() instanceof AbstractEntityAIGuard<?,?> ai)) return;
+            // MineColonies schedules patrol/follow/rally in NO_TARGET. Only defer that
+            // idle state during a march. Its combat events run first and remain enabled.
+            var hold=new AIEventTarget<IAIState>(AIBlockingEventType.STATE_BLOCKING,
+                    ()->ai.getState()==CombatAIStates.NO_TARGET && guard.getThreatTable().getTargetMob()==null
+                            && guard.getLastHurtByMob()==null && guard.getHealth()>guard.getMaxHealth()*.5,
+                    CombatAIStates.NO_TARGET,1);
+            ai.registerTarget(hold);
+            detach=()->ai.getStateAI().removeTransition(hold);
+        }
+
+        void finish(EntityCitizen guard) {
+            if(detach!=null) detach.run();
+            if(guard!=null && requested!=null && guard.getNavigation().getPathResult()==requested
+                    && !guard.getNavigation().isDone()) guard.getNavigation().stop();
+        }
+
+        void toward(EntityCitizen guard,BlockPos pos,boolean chase) {
+            var nav=guard.getNavigation();
+            var job=nav.getPathResult();
+            if(job!=null && !nav.isDone()) {
+                if(job.getJob() instanceof IDestinationPathJob path && path.getDestination()!=null) {
+                    var destination=path.getDestination();
+                    if(destination.equals(pos) || chase && destination.closerThan(pos,3)) return;
+                }
+                // Never cancel an in-flight calculation just because the mob moved.
+                if(job==requested && job.isComputing()) return;
+            }
+            long now=guard.level().getGameTime();
+            if(now<nextAttempt) return;
+            // A partial path can finish at the same obstacle repeatedly. Back off
+            // there, but resume normal cadence after making progress.
+            if(!chase && requested!=null && lastStart!=null && lastStart.closerThan(guard.blockPosition(),1.5)
+                    && nav.isDone() && requested.failedToReachDestination()) retryDelay=Math.min(160,retryDelay*2);
+            else retryDelay=20;
+            lastStart=guard.blockPosition();
+            nextAttempt=now+(chase?10:retryDelay);
+            // moveTo always cancels the previous path, even for an identical position.
+            nav.moveTo(pos.getX()+.5,pos.getY(),pos.getZ()+.5,1.15);
+            if(nav.getPathResult()!=job) requested=nav.getPathResult();
+        }
+    }
     static Survey.Route route(EntityCitizen g) {
         var order=active.get(g.getUUID());
         var path=g.getNavigation().getPath();
@@ -57,6 +114,9 @@ final class Orders {
     private static final Map<UUID,Order> active=new HashMap<>();
 
     private static final int RANGE=256;
+    // MinecoloniesAdvancedPathNavigate sends the guard home for jobs longer than
+    // 900 blocks. Leave room for its adjusted path start on ladders and in water.
+    private static final int MAX_MARCH=890;
 
     // Raid membership must come from the raid itself. Rival soldiers and MineColonies
     // raiders both implement Enemy even after disengaging or when fighting another colony.
@@ -140,6 +200,32 @@ final class Orders {
         return citizen.getEntity().orElse(null) instanceof EntityCitizen g && g.getCitizenData()==citizen &&
                 g.level()==c.getWorld() && g.isAlive() ? g:null;
     }
+    private static boolean clear(ServerLevel level,BlockPos pos) {
+        var floor=pos.below();
+        var support=level.getBlockState(floor).getCollisionShape(level,floor);
+        return !support.isEmpty() && support.max(Direction.Axis.Y)<=1
+                && level.getBlockState(pos).getCollisionShape(level,pos).isEmpty()
+                && level.getBlockState(pos.above()).getCollisionShape(level,pos.above()).isEmpty()
+                && level.getFluidState(pos).isEmpty() && level.getFluidState(pos.above()).isEmpty();
+    }
+    // Spread a squad over adjacent walkable cells on the chosen floor, without
+    // assigning the far side of a wall or a different floor as a shortcut.
+    private static List<BlockPos> places(ServerLevel world,IColony colony,BlockPos pos,int size) {
+        var result=new ArrayList<BlockPos>();
+        result.add(pos);
+        if(size>1) for(var direction:Direction.Plane.HORIZONTAL) {
+            var adjacent=pos.relative(direction);
+            if(world.isLoaded(adjacent) && world.getWorldBorder().isWithinBounds(adjacent)
+                    && colony.isCoordInColony(world,adjacent) && clear(world,adjacent)
+                    && world.getBlockState(adjacent.below()).isFaceSturdy(world,adjacent.below(),Direction.UP))
+                result.add(adjacent);
+        }
+        return result;
+    }
+    private static boolean arrived(EntityCitizen g,BlockPos pos) {
+        double x=g.getX()-pos.getX()-.5, z=g.getZ()-pos.getZ()-.5;
+        return Math.abs(g.getY()-pos.getY())<=.75 && x*x+z*z<=1.5*1.5;
+    }
     static String give(ServerPlayer p,IColony c,ColonyPlan.Request q) {
         if(!c.getPermissions().hasPermission(p,Action.RALLY_GUARDS)) return "Нет права на сбор стражи";
         var world=p.serverLevel();
@@ -152,19 +238,30 @@ final class Orders {
         } else if(q.action()==ColonyPlan.MOVE) {
             if(!world.isInWorldBounds(pos) || !world.isLoaded(pos) || !c.isCoordInColony(world,pos)
                     || !world.getWorldBorder().isWithinBounds(pos)) return "Выберите точку внутри колонии";
-            if(!world.getBlockState(pos).getCollisionShape(world,pos).isEmpty()
-                    || !world.getBlockState(pos.above()).getCollisionShape(world,pos.above()).isEmpty()
-                    || world.getBlockState(pos.below()).getCollisionShape(world,pos.below()).isEmpty()
-                    || !world.getFluidState(pos).isEmpty()) return "Выберите свободную точку на суше";
+            if(!clear(world,pos)) return "Выберите свободную точку на суше";
         } else return "Неизвестный приказ";
         int count=0;
-        for(int id:new LinkedHashSet<>(q.guards())) {
+        var ids=new LinkedHashSet<>(q.guards());
+        var available=enemy==null?places(world,c,pos,ids.size()):List.<BlockPos>of();
+        for(int id:ids) {
             var g=guard(c,id);
             if(g==null || enemy!=null && !canAttack(g,enemy)) continue;
-            var order=new Order(c,id,p.getUUID(),pos,enemy==null?null:enemy.getUUID(),world.getGameTime()+1200);
+            BlockPos destination=pos;
+            if(!available.isEmpty()) {
+                destination=available.stream().min(Comparator.comparingDouble(g.blockPosition()::distSqr)).orElseThrow();
+                available.remove(destination);
+            }
+            if(!g.blockPosition().closerThan(destination,MAX_MARCH)) continue;
+            var order=new Order(c,id,p.getUUID(),destination,enemy==null?null:enemy.getUUID(),world.getGameTime()+1200,new Movement());
             var previous=active.put(g.getUUID(),order);
-            if(previous!=null && !Objects.equals(previous.enemy,order.enemy)) release(g,previous);
-            direct(g,pos,enemy,true);
+            if(previous!=null) {
+                boolean same=Objects.equals(previous.enemy,order.enemy) && (enemy!=null || previous.pos.equals(destination));
+                previous.movement.finish(same?null:g);
+                if(same) order.movement.requested=previous.movement.requested;
+                if(!Objects.equals(previous.enemy,order.enemy)) release(g,previous);
+            }
+            if(enemy==null) order.movement.deferPatrol(g);
+            direct(g,order,enemy,true);
             count++;
         }
         if(count==0) return "Нет доступных стражников";
@@ -179,8 +276,14 @@ final class Orders {
         var old=guard.getThreatTable().getTargetMob();
         if(old!=null && order.enemy.equals(old.getUUID())) guard.getThreatTable().removeCurrentTarget();
     }
-    private static void direct(EntityCitizen g, BlockPos pos, LivingEntity target,boolean first) {
+    private static void direct(EntityCitizen g,Order order,LivingEntity target,boolean first) {
+        var pos=target==null?order.pos:target.blockPosition();
         var worker=g.getCitizenData().getJob().getWorkerAI();
+        if(worker instanceof AbstractEntityAIGuard<?,?> ai) {
+            var state=ai.getState();
+            if(state==AIWorkerState.GUARD_FLEE || state==AIWorkerState.GUARD_REGEN
+                    || state==AIWorkerState.PREPARING || target==null && state==CombatAIStates.ATTACKING) return;
+        }
         if(first && target==null && worker instanceof AbstractEntityAIGuard<?,?> ai
                 && ai.getState()==AIWorkerState.GUARD_SLEEP && ai.canHelp(g.blockPosition())) {
             // canHelp performs the guard's normal wake-up, then leave the sleep state.
@@ -194,13 +297,14 @@ final class Orders {
                 if(worker instanceof AbstractEntityAIGuard<?,?> ai)
                     ai.startHelpCitizen(target);
             }
-            if(g.distanceToSqr(target)<100) return;
-        }
-        if(g.blockPosition().closerThan(pos,2.5)) {
+            if(g.distanceToSqr(target)<100 || worker instanceof AbstractEntityAIGuard<?,?> ai
+                    && ai.getState()==CombatAIStates.ATTACKING && !g.getNavigation().isDone()
+                    && g.getNavigation().getPathResult()!=order.movement.requested) return;
+        } else if(arrived(g,pos)) {
             if(first) g.getNavigation().stop();
             return;
         }
-        g.getNavigation().moveTo(pos.getX()+.5,pos.getY(),pos.getZ()+.5,1.15);
+        if(g.blockPosition().closerThan(pos,MAX_MARCH) && g.level().isLoaded(pos)) order.movement.toward(g,pos,target!=null);
     }
     static void tick(LevelTickEvent.Post e) {
         if(active.isEmpty() || !(e.getLevel() instanceof ServerLevel level) || level.getGameTime()%10!=0) return;
@@ -208,12 +312,20 @@ final class Orders {
         active.entrySet().removeIf(entry->{
             var o=entry.getValue();
             var c=o.colony;
-            if(c.getWorld()!=level) return false;
+            if(c.getWorld()!=level) {
+                if(c.getWorld()!=null) return false;
+                o.movement.finish(null);
+                return true;
+            }
             var p=level.getServer().getPlayerList().getPlayer(o.player);
             var g=guard(c,o.citizen);
-            if(g==null || !g.getUUID().equals(entry.getKey())) return true;
+            if(g==null || !g.getUUID().equals(entry.getKey())) {
+                o.movement.finish(null);
+                return true;
+            }
             if(p==null || p.level()!=level || !p.isAlive() || p.isSpectator() || level.getGameTime()>=o.expires
                     || !c.getPermissions().isColonyMember(p) || !c.getPermissions().hasPermission(p,Action.RALLY_GUARDS)) {
+                o.movement.finish(g);
                 release(g,o);
                 return true;
             }
@@ -223,14 +335,21 @@ final class Orders {
                 target=targets.computeIfAbsent(c,Orders::raiders).get(o.enemy);
                 if(target==null && level.getEntity(o.enemy) instanceof Mob mob && hostile(c,level,mob)) target=mob;
                 if(target==null || !canAttack(g,target)) {
+                    o.movement.finish(g);
                     release(g,o);
                     return true;
                 }
             } else if(!level.isLoaded(o.pos) || !c.isCoordInColony(level,o.pos)
-                    || g.blockPosition().closerThan(o.pos,2.5)) return true;
-            direct(g,target==null?o.pos:target.blockPosition(),target,false);
+                    || !clear(level,o.pos) || arrived(g,o.pos)) {
+                o.movement.finish(g);
+                return true;
+            }
+            direct(g,o,target,false);
             return false;
         });
     }
-    static void stop(net.neoforged.neoforge.event.server.ServerStoppedEvent e) {active.clear();}
+    static void stop(net.neoforged.neoforge.event.server.ServerStoppedEvent e) {
+        active.values().forEach(order->order.movement.finish(null));
+        active.clear();
+    }
 }
