@@ -13,8 +13,9 @@ import static ru.colonyplan.ColonyPlan.*;
 
 final class PlannerScreen extends Screen {
     static final int CITY=0, CATALOG=1, GUARDS=2;
-    static final int TEXT=0xffedf5f4, MUTED=0xffa4bdc8, GOLD=0xffffd485, MINT=0xff77e4c4,
-            BG=0xff101e29, PANEL=0xff192e3c, ACTIVE=0xff22665c, RED=0xffff937c;
+    static final int TEXT=0xff301e13, MUTED=0xff67503b, GOLD=0xff854315, MINT=0xff28602b,
+            BG=0xfffff5db, PANEL=0xfff7e8c7, ACTIVE=0xffe6c286, RED=0xff982d21;
+    static final int BINDING=0xff572523, BRASS=0xffbc8d4a;
     final IsoCamera cam=new IsoCamera();
     final ClearPanel clearing=new ClearPanel(this);
     BlockPos hall;
@@ -75,9 +76,9 @@ final class PlannerScreen extends Screen {
     private double prevX,prevY;
     private boolean rightClick;
     private double pressX,pressY;
-    BlockPos waypoint;
     UUID focusEnemy;
-    int waypointUntil;
+    BlockPos waypoint;
+    int commandTick;
     final Portraits portraits=new Portraits();
     record Pin(Survey.Enemy enemy,Survey.Guard guard,BlockPos pos,int entityId,String role,String hint,int x,int y,boolean labels,boolean close,
                double exactX,double exactY,int baseX,int baseY) {
@@ -86,7 +87,7 @@ final class PlannerScreen extends Screen {
                 Math.abs(x-u)<=(close?15:10) && Math.abs(y-v)<=(close?18:10) ||
                 labels && Math.abs(x-u)<=21 && v>=y-(close?28:20) && v<y-10;
         }
-        int color(){return enemy!=null?RED:guard==null?0xff80caff:guard.loaded()?MINT:MUTED;}
+        int color(){return enemy!=null?0xffff6956:guard==null?0xff80caff:guard.loaded()?0xff7fe8a6:0xffc2b9ae;}
     }
     final List<Pin> pins=new ArrayList<>();
     private static final class Motion {
@@ -105,9 +106,9 @@ final class PlannerScreen extends Screen {
         boolean labels=tab==GUARDS && n<=Math.max(6,rail*(height-50)/1900);
         Set<Long> cells=new HashSet<>();
         for(var a:data.guards()) locate(cells,a.pos(),null,a,a.entityId(),a.job(),a.name(),labels);
-        if(tab==GUARDS) {
+        if(tab==GUARDS || data.raid()) {
             var sorted=new ArrayList<>(data.enemies());
-            sorted.sort(Comparator.comparing(Survey.Enemy::id));
+            sorted.sort(Comparator.comparing((Survey.Enemy e)->!e.id().equals(focusEnemy)).thenComparing(Survey.Enemy::id));
             for(var e:sorted) locate(cells,e.pos(),e,null,e.entityId(),e.role(),e.name()+" "+(int)Math.ceil(e.hp())+" HP / ПКМ — атака",labels);
             for(var a:data.allies()) locate(cells,a.pos(),null,null,a.entityId(),a.job(),"Союзник • "+a.colony()+" / "+a.name()+" "+(int)Math.ceil(a.hp())+" HP",labels);
         }
@@ -121,6 +122,7 @@ final class PlannerScreen extends Screen {
         var live=entity<0?null:minecraft.level.getEntity(entity);
         boolean tracked=live instanceof net.minecraft.world.entity.LivingEntity && live.isAlive()
                 && (enemy==null || enemy.id().equals(live.getUUID()));
+        if(enemy!=null && live!=null && !tracked)return;
         var target=tracked?live.getPosition(minecraft.getTimer().getGameTimeDeltaPartialTick(false)):
                 net.minecraft.world.phys.Vec3.atBottomCenterOf(p);
         if(m.position==null || m.position.distanceToSqr(target)>144 || dt>=.5) m.position=target;
@@ -132,7 +134,7 @@ final class PlannerScreen extends Screen {
         if(!overMap(x,y)) return;
         boolean close=UnitModels.closeUp(cam);
         int w=labels?48:close?34:24,h=close?50:labels?36:24;
-        for(int ring=0;ring<=16;ring++) for(int dy=-ring;dy<=ring;dy++) for(int dx=-ring;dx<=ring;dx++) {
+        for(int ring=0;ring<=6;ring++) for(int dy=-ring;dy<=ring;dy++) for(int dx=-ring;dx<=ring;dx++) {
             if(Math.max(Math.abs(dx),Math.abs(dy))!=ring) continue;
             int a=Math.clamp(x+dx*w,w/2,rail-w/2),b=Math.clamp(y+dy*h,close?54:labels?46:37,height-(close?39:31));
             long cell=((long)(a/(w/2))<<32)+(b/(h/2));
@@ -145,6 +147,8 @@ final class PlannerScreen extends Screen {
             pins.add(new Pin(enemy,guard,p,entity,Portraits.role(job),hint,(int)Math.round(u),(int)Math.round(vv),
                     labels,close,u,vv,x,y));return;
         }
+        // A crowded label grid must never suppress the model, portrait or hit target.
+        pins.add(new Pin(enemy,guard,p,entity,Portraits.role(job),hint,x,y,false,close,sx,sy,x,y));
     }
     private void segment(GuiGraphics g,double x,double y,double u,double v,int color,boolean guide) {
         double len=Math.hypot(u-x,v-y);
@@ -180,7 +184,7 @@ final class PlannerScreen extends Screen {
         for(var guard:data.guards()) {
             var r=guard.route();
             if(r==null || !r.ordered() && !group.contains(guard.id())) continue;
-            int color=r.enemy()!=null?0xffff6554:r.ordered()?GOLD:MINT;
+            int color=r.enemy()!=null?0xffff6554:r.ordered()?0xffffd485:0xff77e4c4;
             double x=px(guard.pos()),y=py(guard.pos());
             double u=px(r.goal()),v=py(r.goal());
             for(var pin:pins) {
@@ -212,8 +216,8 @@ final class PlannerScreen extends Screen {
             Map<Integer,List<Integer>> groups=new LinkedHashMap<>();
             for(var pin:pins) if(rendered.contains(pin.entityId)) {
                 boolean selected=pin.guard!=null?group.contains(pin.guard.id()):
-                    pin.enemy!=null && pin.enemy.id().equals(focusEnemy) && ticks<waypointUntil;
-                int color=selected?(pin.enemy!=null?GOLD:TEXT):pin.color();
+                    pin.enemy!=null && pin.enemy.id().equals(focusEnemy);
+                int color=selected?(pin.enemy!=null?0xffffd247:0xffffffff):pin.color();
                 groups.computeIfAbsent(color,k->new ArrayList<>()).add(pin.entityId);
             }
             outlines.draw(g,cam,groups);
@@ -230,11 +234,11 @@ final class PlannerScreen extends Screen {
             int x=pin.x,y=pin.y;
             boolean hover=pin.hit(mx,my) && overMap(mx,my);
             boolean selected=pin.guard!=null?group.contains(pin.guard.id()):
-                    pin.enemy!=null && pin.enemy.id().equals(focusEnemy) && ticks<waypointUntil;
+                    pin.enemy!=null && pin.enemy.id().equals(focusEnemy);
             if(rendered.contains(pin.entityId)) {
-                int color=selected?(pin.enemy!=null?GOLD:TEXT):pin.color();
+                int color=selected?(pin.enemy!=null?0xffffd247:0xffffffff):pin.color();
                 g.fill(x-8,y+15,x+8,y+17,pin.color());
-                if(hover) g.renderOutline(x-15,y-18,30,36,color);
+                if(hover || selected && pin.enemy!=null) g.renderOutline(x-15,y-18,30,36,color);
                 if(pin.labels||hover||selected) Portraits.label(g,pin.role,x,y-8,color);
                 y+=8;
             } else portraits.draw(g,pin.entityId,pin.role,x,y,pin.color(),selected,pin.enemy!=null,pin.labels||hover||selected);
@@ -321,6 +325,7 @@ final class PlannerScreen extends Screen {
         boolean first=data==null;
         boolean recheck=placed && plan!=null && data!=null && !data.buildings().equals(a.survey().buildings());
         data=a.survey();
+        if(focusEnemy!=null && data.enemies().stream().noneMatch(e->e.id().equals(focusEnemy))) focusEnemy=null;
         if(clearing.status.isEmpty()!=a.clearing().isEmpty() && cam.overhead) {
             confirm=false;clearing.start=null;clearing.dragging=false;
         }
@@ -456,10 +461,12 @@ final class PlannerScreen extends Screen {
         Hit h=new Hit(x,y,w,17,act);
         boolean hover=h.has(mx,my);
         if(act!=null) hits.add(h);
-        g.fill(x,y,x+w,y+17,act==null?0xff152632:hover?0xff35635f:active?ACTIVE:0xff284455);
-        if(active) g.fill(x,y+16,x+w,y+17,MINT);
+        g.fill(x,y,x+w,y+17,active?BINDING:hover?0xff8a5726:0xffb99563);
+        g.fillGradient(x+1,y+1,x+w-1,y+16,act==null?0xffe8ddc4:hover?0xfffff9ce:active?0xff90453b:0xfffff7dd,
+            act==null?0xffd9cdb6:hover?0xffeebb6f:active?0xff662c2a:0xfff1d29a);
+        if(active)g.fill(x+2,y+15,x+w-2,y+16,BRASS);
         int start=x+Math.max(3,(w-font.width(label))/2);
-        text(g,label,start,y+5,act==null?MUTED:TEXT,w-5);
+        text(g,label,start,y+5,act==null?MUTED:active&&!hover?BG:TEXT,w-5);
     }
     void list(GuiGraphics g,int top,int count,int step) {
         total=count; rows=Math.max(1,(height-top-24)/step);
@@ -468,20 +475,23 @@ final class PlannerScreen extends Screen {
             int x=rail+8,w=width-x-8;
             button(g,x,height-22,24,"<",false,scroll>0?()->scroll-=rows:null);
             button(g,width-32,height-22,24,">",false,scroll+rows<count?()->scroll+=rows:null);
-            g.drawCenteredString(font,(scroll+1)+"–"+Math.min(count,scroll+rows)+" / "+count,x+w/2,height-17,MUTED);
+            String range=(scroll+1)+"–"+Math.min(count,scroll+rows)+" / "+count;
+            g.drawString(font,range,x+(w-font.width(range))/2,height-17,MUTED,false);
         }
     }
     void row(GuiGraphics g,int y,String s,String right,boolean active,Runnable act) {
         int x=rail+7,w=width-x-7;
         var h=new Hit(x,y,w,18,act); hits.add(h);
-        g.fill(x,y,x+w,y+17,h.has(mx,my)?0xff315061:active?ACTIVE:PANEL);
+        g.fill(x,y,x+w,y+17,h.has(mx,my)?0xffeed198:active?ACTIVE:(y/18%2==0?PANEL:0xfffff4d8));
+        if(active)g.fill(x,y,x+2,y+17,BINDING);
         text(g,s,x+5,y+5,TEXT,w-14-font.width(right));
         g.drawString(font,right,width-12-font.width(right),y+5,active?TEXT:GOLD,false);
     }
     void side(GuiGraphics g) {
         int x=rail+8,w=width-x-8;
-        g.fill(rail,0,width,height,BG);
-        g.fill(rail,0,rail+1,height,0xff3f6474);
+        g.fill(rail,0,width,height,BINDING);
+        g.fillGradient(rail+3,3,width-3,height-3,0xfffff9e9,0xfff6e4bd);
+        g.renderOutline(rail+4,4,width-rail-8,height-8,BRASS);
         int part=(w-4)/3;
         String[] labels={"Здания","Строить","Стража"};
         for(int i=0;i<3;i++) {
@@ -543,7 +553,8 @@ final class PlannerScreen extends Screen {
         text(g,(fresh?plan.pack():selected.pack()+"  /  ур. "+selected.level()),x,68,MUTED,w);
         button(g,x,82,21,"−",false,level>1?()->{level--;loadModel();}:null);
         button(g,x+w-21,82,21,"+",false,level<max?()->{level++;loadModel();}:null);
-        g.drawCenteredString(font,"Уровень "+level+" / "+max,x+w/2,87,TEXT);
+        String title="Уровень "+level+" / "+max;
+        g.drawString(font,title,x+(w-font.width(title))/2,87,TEXT,false);
         text(g,loading?"Чтение схемы…":preview==null?"Схема недоступна":coords(anchor),x,106,MINT,w);
         if(fresh) {
             button(g,x,120,w-73,"Поворот "+rotation*90+"°",false,()->{rotation=(rotation+1)%4;loadModel();});
@@ -626,8 +637,8 @@ final class PlannerScreen extends Screen {
             boolean hover=Math.abs(mx-x)<=7 && Math.abs(my-y)<=7;
             if(hover && overMap(mx,my)) tip=tr(b.name())+"  /  ур. "+b.level();
             if(selected!=null && selected.pos().equals(b.pos()) && showModel) continue;
-            int color=hover?TEXT:b.ordered()?MINT:GOLD;
-            g.fill(x-6,y-6,x+6,y+6,0xe9122532);
+            int color=hover?0xffffffff:b.ordered()?0xff8dffbb:0xffffd485;
+            g.fill(x-6,y-6,x+6,y+6,0xf044261c);
             g.renderOutline(x-6,y-6,12,12,color);
             g.drawCenteredString(font,""+b.level(),x,y-4,color);
         }
@@ -646,6 +657,8 @@ final class PlannerScreen extends Screen {
         rotatedAt=now;
         mx=mouseX;my=mouseY;tip="";hits.clear();total=rows=0;
         g.fill(0,0,width,height,BG);
+        g.fill(0,24,rail,25,BINDING);
+        g.fill(0,height-17,rail,height-16,BINDING);
         checkSite();
         g.enableScissor(0,25,rail,height-17);
         BlockPos hover=plan!=null && overMap(mx,my)?map.pick(cam,mx+.5,my+.5,true):null;
@@ -676,15 +689,15 @@ final class PlannerScreen extends Screen {
         if(ticks<noticeUntil && !notice.isEmpty()) {
             int lines=font.split(Component.literal(notice),rail-24).size();
             int y=height-27-10*lines;
-            g.fill(5,y-5,rail-5,height-20,0xf0122532);
-            g.drawWordWrap(font,Component.literal(notice),12,y,rail-24,GOLD);
+            g.fill(5,y-5,rail-5,height-20,0xf044261c);
+            g.drawWordWrap(font,Component.literal(notice),12,y,rail-24,0xffffe1a1);
         }
         if(!siteError.isEmpty()) {
             hits.clear();
             int w=Math.min(260,width-20),x=(width-w)/2,y=height/2-47;
             g.fill(0,0,width,height,0x99000000);
             g.fill(x,y,x+w,y+94,BG);g.renderOutline(x,y,w,94,RED);
-            g.drawCenteredString(font,"Нет места для здания",width/2,y+10,RED);
+            g.drawString(font,"Нет места для здания",(width-font.width("Нет места для здания"))/2,y+10,RED,false);
             g.drawWordWrap(font,Component.literal(siteError),x+12,y+27,w-24,TEXT);
             button(g,x+12,y+68,w-24,"Выбрать другое место",true,()->siteError="");
         } else if(!tip.isBlank()) g.renderTooltip(font,Component.literal(tip),mx,my);
@@ -700,13 +713,14 @@ final class PlannerScreen extends Screen {
         return null;
     }
     private void command(double x,double y) {
-        for(var pin:pins) if(pin.enemy==null && pin.guard==null && pin.hit(x,y)) {
+        var enemy=enemyAt(x,y);
+        if(enemy==null) for(var pin:pins) if(pin.enemy==null && pin.guard==null && pin.hit(x,y)) {
             say("Союзники подчиняются своей колонии");return;
         }
-        var enemy=enemyAt(x,y);
         BlockPos pos=enemy==null?map.pick(cam,x,y):enemy.pos();
         if(pos==null) {say("Выберите точку на загруженной карте");return;}
-        waypoint=enemy==null?pos:null;focusEnemy=enemy==null?null:enemy.id();waypointUntil=ticks+160;
+        focusEnemy=enemy==null?null:enemy.id();
+        waypoint=enemy==null?pos:null;commandTick=ticks;
         PacketDistributor.sendToServer(new Request(session,hall,enemy==null?MOVE:ATTACK,pos,"","",0,List.copyOf(group),focusEnemy));
     }
     @Override public boolean mouseClicked(double x,double y,int button) {

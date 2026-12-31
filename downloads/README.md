@@ -4,6 +4,14 @@ Install **one** JAR in the `mods` folder. Remove the older version before upgrad
 
 Положите в папку `mods` **один** JAR. Перед обновлением уберите старую версию.
 
+## [0.8.0 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.0.jar)
+
+Zoom out to 2.65 or lower for the [parchment atlas](../atlas.png). The interface now follows the town hall book. Attack markers stay visible past eight seconds and during fights under cover.
+
+При масштабе 2,65 и меньше открывается [атлас на пергаменте](../atlas.png). Интерфейс оформлен в стиле книги ратуши. Отметка цели атаки сохраняется после восьми секунд и в бою под крышей.
+
+SHA-256 · `1f7f97931a34bab4fda0a6d79956d5721f787f49095ba83444f1e3f961209adb`
+
 ## [0.7.1 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.7.1.jar)
 
 New blueprints move up to 32 blocks at the same height to avoid other buildings. If no site fits, the planner asks you to choose another spot. The server checks footprints across all heights. Both Shire warehouses now work on open water.

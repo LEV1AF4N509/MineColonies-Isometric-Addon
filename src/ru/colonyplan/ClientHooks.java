@@ -44,8 +44,8 @@ final class ClientHooks {
         var g = e.getGuiGraphics();
         g.pose().pushPose();
         g.pose().translate(0,0,500);
-        g.fill(4,4,97,22,inside(e.getMouseX(),e.getMouseY()) ? 0xff28665c : 0xff142e36);
-        g.renderOutline(4,4,93,18,0xff75debf);
+        g.fill(4,4,97,22,inside(e.getMouseX(),e.getMouseY()) ? 0xff934631 : PlannerScreen.BINDING);
+        g.renderOutline(4,4,93,18,0xffeac38a);
         g.drawCenteredString(Minecraft.getInstance().font, "Изометрия", 50,9,0xffedfff5);
         g.pose().popPose();
     }

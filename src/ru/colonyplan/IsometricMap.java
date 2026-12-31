@@ -65,20 +65,20 @@ final class IsometricMap implements AutoCloseable {
 
     // Only the visible 25x25 chunks share this 32x32 chunk ring. Clear slots
     // when evicting tiles so distant terrain cannot cast phantom shadows.
-    private void columnHeights(int x0,int z0,boolean erase) {
+    private void eraseHeights(int x0,int z0) {
         var image=heights.getPixels();
         for(int x=x0;x<x0+16;x++) for(int z=z0;z<z0+16;z++) {
-            int height=erase?0:1024+world.getHeight(Heightmap.Types.MOTION_BLOCKING,x,z);
-            image.setPixelRGBA(x&511,z&511,0xff000000|height);
+            image.setPixelRGBA(x&511,z&511,0);
         }
         dirty=true;
     }
     // Canopy quadrants have independent GPU buffers. Moving the cursor costs no remeshing
     // and clearing a plan immediately restores all trees. Terrain never includes the foliage.
     private record Canopy(int x,int z,int low,int high,Mesh mesh) {}
-    private record Terrain(Mesh ground,List<Canopy> trees) implements AutoCloseable {
+    private record Terrain(Mesh ground,Mesh chart,List<Canopy> trees,int elevation,int symbol) implements AutoCloseable {
         public void close() {
             ground.close();
+            chart.close();
             for(var layer:trees) layer.mesh.close();
         }
     }
@@ -227,12 +227,34 @@ final class IsometricMap implements AutoCloseable {
 
     private record Leaf(BlockPos pos,BlockState state,int mask) {}
 
+    // Shared samples across chunk seams keep the small-scale relief continuous.
+    private Mesh relief(ByteBufferBuilder bytes,int[][] ground,int min) {
+        var w=new BufferBuilder(bytes,VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX_COLOR);
+        float[][] h=new float[9][9];
+        int[] sample=new int[16];
+        for(int i=0;i<9;i++)for(int j=0;j<9;j++){
+            int count=0;
+            for(int x=i*2;x<i*2+4;x++)for(int z=j*2;z<j*2+4;z++)
+                if(ground[x][z]>min)sample[count++]=ground[x][z];
+            Arrays.sort(sample,0,count);
+            h[i][j]=count==0?min:1+(sample[count/4]+sample[count/2]*2+sample[count*3/4])*.25f;
+        }
+        for(int i=0;i<8;i++)for(int j=0;j<8;j++){
+            int x=i*2,z=j*2;
+            w.addVertex(x,h[i][j],z).setUv(0,0).setColor(-1);
+            w.addVertex(x,h[i][j+1],z+2).setUv(0,0).setColor(-1);
+            w.addVertex(x+2,h[i+1][j+1],z+2).setUv(0,0).setColor(-1);
+            w.addVertex(x+2,h[i+1][j],z).setUv(0,0).setColor(-1);
+        }
+        return upload(w);
+    }
+
     private Terrain tile(int cx, int cz) {
         var here=new BlockPos.MutableBlockPos();
         var near=new BlockPos.MutableBlockPos();
         var chunk=world.getChunk(cx,cz);
         int startX=cx*16, startZ=cz*16, min=world.getMinBuildHeight();
-        columnHeights(startX,startZ,false);
+        int woodland=0,lowGround=world.getMaxBuildHeight(),highGround=min;
         var trees=new ArrayList<Canopy>(4);
         var leaves=new ArrayList<Leaf>();
         // Heightmap#getHeight returns the first air cell via Level, the last block via Chunk.
@@ -252,7 +274,18 @@ final class IsometricMap implements AutoCloseable {
                 }
             }
             ground[i][j]=floor;
+            if(i>=2 && i<18 && j>=2 && j<18) {
+                int h=world.getHeight(Heightmap.Types.MOTION_BLOCKING,x,z);
+                var topState=world.getBlockState(here.set(x,h-1,z));
+                boolean forest=topState.is(BlockTags.LEAVES);
+                if(forest)woodland++;
+                int kind=forest?2:topState.is(Blocks.WATER)?3:topState.is(BlockTags.SAND)?4:
+                    topState.is(BlockTags.DIRT)?1:topState.is(Blocks.SNOW_BLOCK)?5:6;
+                lowGround=Math.min(lowGround,floor);highGround=Math.max(highGround,floor);
+                heights.getPixels().setPixelRGBA(x&511,z&511,(kind<<24)|(Math.clamp(h-floor-1,0,255)<<16)|(1024+h));
+            }
         }
+        dirty=true;
         try (var bytes=new ByteBufferBuilder(262144)) {
             var w=new BufferBuilder(bytes,VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX_COLOR);
             for (int dx=0;dx<16;dx++) for (int dz=0;dz<16;dz++) {
@@ -309,7 +342,9 @@ final class IsometricMap implements AutoCloseable {
                 var mesh=upload(layer);
                 if(mesh.buffer!=null) trees.add(new Canopy(x,z,low,high,mesh));
             }
-            return new Terrain(surface,trees);
+            int relief=highGround-lowGround;
+            int symbol=relief>15?2:woodland>88?1:relief>10?2:0;
+            return new Terrain(surface,relief(bytes,ground,min),trees,ground[10][10]+1,symbol);
         }
     }
 
@@ -373,13 +408,14 @@ final class IsometricMap implements AutoCloseable {
     // Walk the exact isometric ray in camera order, then clip against the actual shape
     // of each candidate. The preview has no world blocks and cannot intercept the ray.
     BlockPos pick(IsoCamera c, double sx, double sy, boolean fresh) {
+        boolean chart=!fresh && !c.overhead && c.zoom<=2.65;
         double top=world.getMaxBuildHeight()+.5, bottom=world.getMinBuildHeight()-.5;
         var from=new Vec3(c.worldX(sx,sy,top),top,c.worldZ(sx,sy,top));
         var to=new Vec3(c.worldX(sx,sy,bottom),bottom,c.worldZ(sx,sy,bottom));
         BlockHitResult hit=BlockGetter.traverseBlocks(from,to,world,(level,p)->{
             if(!level.getChunkSource().hasChunk(p.getX()>>4,p.getZ()>>4)) return null;
             var state=level.getBlockState(p);
-            if(state.isAir() || fresh && state.is(BlockTags.LEAVES)) return null;
+            if(state.isAir() || (fresh || chart) && state.is(BlockTags.LEAVES)) return null;
             var fluid=state.getFluidState();
             if(state.canBeReplaced() && fluid.isEmpty()) return null;
             var shape=state.getShape(level,p);
@@ -464,8 +500,20 @@ final class IsometricMap implements AutoCloseable {
     }
 
     private record Tile(int x,int z,int distance) {}
+    private static final ResourceLocation PAPER=art("vellum"),GROVE=art("grove"),RANGE=art("range");
+    private static ResourceLocation art(String file){
+        return ResourceLocation.fromNamespaceAndPath("colonyplan","textures/map/"+file+".png");
+    }
+    private int edge(int x,int z) {
+        return (tiles.containsKey(BlockPos.asLong(x-1,0,z))?0:1)
+            | (tiles.containsKey(BlockPos.asLong(x+1,0,z))?0:2)
+            | (tiles.containsKey(BlockPos.asLong(x,0,z-1))?0:4)
+            | (tiles.containsKey(BlockPos.asLong(x,0,z+1))?0:8);
+    }
     void render(GuiGraphics g, IsoCamera c, BlockPos anchor, int width, int height,Runnable units) {
+        g.blit(PAPER,0,25,width,height-42,0f,0f,1024,768,1024,768);
         g.flush();
+        float atlas=placing || c.overhead || c.zoom>2.65 ? 0f:1f;
         int cx=(int)Math.floor(c.x/16), cz=(int)Math.floor(c.z/16);
         int radius=Math.clamp((int)Math.ceil((width+height*1.7)/(32*c.zoom))+2,3,12);
         var visible=new ArrayList<Tile>();
@@ -480,7 +528,7 @@ final class IsometricMap implements AutoCloseable {
         }
         tiles.entrySet().removeIf(e -> {
             if(keep.contains(e.getKey())) return false;
-            columnHeights(BlockPos.getX(e.getKey())*16,BlockPos.getZ(e.getKey())*16,true);
+            eraseHeights(BlockPos.getX(e.getKey())*16,BlockPos.getZ(e.getKey())*16);
             e.getValue().close();
             return true;
         });
@@ -510,9 +558,9 @@ final class IsometricMap implements AutoCloseable {
                 Terrain tile=tiles.get(BlockPos.asLong(t.x,0,t.z));
                 if(tile==null) continue;
                 var model=new Matrix4f(base).mul(c.matrix(t.x*16,0,t.z*16));
-                terrainShader.safeGetUniform("Tile").set((float)((t.x*16)&511),(float)((t.z*16)&511),0f,0f);
-                tile.ground.draw(model,terrainShader);
-                for(var layer:tile.trees) if(!c.overhead && !hide(layer,c,anchor)) layer.mesh.draw(model,terrainShader);
+                terrainShader.safeGetUniform("Tile").set((float)((t.x*16)&511),(float)((t.z*16)&511),atlas,(float)edge(t.x,t.z));
+                (atlas>0?tile.chart:tile.ground).draw(model,terrainShader);
+                for(var layer:tile.trees) if(atlas<.85f && !c.overhead && !hide(layer,c,anchor)) layer.mesh.draw(model,terrainShader);
             }
             VertexBuffer.unbind();
             RenderSystem.setShaderColor(1,1,1,1);
@@ -547,6 +595,25 @@ final class IsometricMap implements AutoCloseable {
             RenderSystem.enableCull();
             RenderSystem.disableBlend();
             RenderSystem.clear(256,Minecraft.ON_OSX);
+        }
+        if(atlas>.4f) {
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.setShaderColor(1,1,1,(atlas-.4f)*1.6f);
+            for(var t:visible) {
+                var land=tiles.get(BlockPos.asLong(t.x,0,t.z));
+                if(land==null || land.symbol==0 || edge(t.x,t.z)!=0)continue;
+                long hash=net.minecraft.util.Mth.getSeed(t.x,19,t.z);
+                if((hash&7)>3)continue;
+                int x=t.x*16+8,z=t.z*16+8;
+                int u=(int)c.screenX(x,z),v=(int)c.screenY(x,land.elevation,z);
+                u+=((hash>>4)&7)-3;
+                v+=((hash>>8)&7)-3;
+                int w=(int)(c.zoom*((land.symbol==1?13:21)+((hash>>12)&7))),h=w*5/8;
+                g.blit(land.symbol==1?GROVE:RANGE,u-w/2,v-h*2/3,w,h,0f,0f,256,160,256,160);
+            }
+            RenderSystem.setShaderColor(1,1,1,1);
+            RenderSystem.disableBlend();
         }
     }
     public void close() {

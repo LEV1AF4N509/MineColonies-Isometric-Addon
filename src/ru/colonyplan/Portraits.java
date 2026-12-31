@@ -53,9 +53,9 @@ final class Portraits {
     }
     void draw(GuiGraphics g,int id,String role,int x,int y,int color,boolean selected,boolean hostile,boolean labels) {
         int n=selected?18:14, r=n/2;
-        g.fill(x-r-2,y-r-2,x+r+2,y+r+2,0xff0a171f);
+        g.fill(x-r-2,y-r-2,x+r+2,y+r+2,0xff2e1b14);
         g.renderOutline(x-r-1,y-r-1,n+2,n+2,color);
-        if(selected) g.renderOutline(x-r-2,y-r-2,n+4,n+4,hostile?PlannerScreen.GOLD:0xffffffff);
+        if(selected) g.renderOutline(x-r-2,y-r-2,n+4,n+4,hostile?0xffffd247:0xffffffff);
         g.flush();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -72,7 +72,7 @@ final class Portraits {
     static void label(GuiGraphics g,String role,int x,int y,int color) {
             var font=Minecraft.getInstance().font;
             int w=(int)Math.ceil(font.width(role)*.33)+2;
-            g.fill(x-w,y-20,x+w,y-12,0xf00c1b25);
+            g.fill(x-w,y-20,x+w,y-12,0xf02e1b14);
             g.pose().pushPose();
             g.pose().translate(x,y-19,0);
             g.pose().scale(.65f,.65f,1);

@@ -168,6 +168,14 @@ final class Orders {
         return spider.getLightLevelDependentMagicValue()>=.5f;
     }
 
+    private static boolean engaged(IColony c, Mob mob) {
+        if(mob.getLastHurtByMob() instanceof EntityCitizen guard && guard.getCitizenData()!=null
+                && guard.getCitizenData().getColony()==c && guard.isAlive()
+                && mob.tickCount-mob.getLastHurtByMobTimestamp()<=100)return true;
+        for(var order:active.values()) if(order.colony==c && mob.getUUID().equals(order.enemy))return true;
+        return false;
+    }
+
     private static boolean hostile(IColony c, ServerLevel level, Mob mob) {
         if (!(mob instanceof Enemy) || mob instanceof EntityCitizen || mob instanceof AbstractEntityMinecoloniesRaider
                 || (ModList.get().isLoaded("rivalcolonies") && Rivals.soldier(mob))
@@ -184,10 +192,11 @@ final class Orders {
                 && citizen.getCitizenData().getColony()==c);
         // Enemy alone includes peaceful endermen, unprovoked piglins and harmless tiny slimes.
         if ((mob instanceof NeutralMob || mob instanceof Piglin || mob instanceof Warden) && !hunting) return false;
-        if (mob instanceof Spider spider && !hunting && brightForSpider(spider)) return false;
+        if (mob instanceof Spider spider && !hunting && brightForSpider(spider) && !engaged(c,mob)) return false;
         if (mob instanceof Slime slime && !(mob instanceof MagmaCube) && slime.getSize()<=1) return false;
         // Don't fill the surface map with unrelated cave spawns. Keep active attacks visible.
-        return hunting || pos.getY()+8>=level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,pos.getX(),pos.getZ());
+        return hunting || pos.getY()+8>=level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,pos.getX(),pos.getZ())
+                || engaged(c,mob);
     }
 
     static Map<UUID,LivingEntity> attackers(IColony c) {
@@ -195,7 +204,7 @@ final class Orders {
         if(c.getWorld() instanceof ServerLevel level && result.size()<256) {
             var box=new AABB(c.getCenter()).inflate(RANGE);
             var mobs=level.getEntitiesOfClass(Mob.class,box,mob->hostile(c,level,mob));
-            mobs.sort(Comparator.comparingDouble(m->m.blockPosition().distSqr(c.getCenter())));
+            mobs.sort(Comparator.comparingDouble(m->engaged(c,m)?-1:m.blockPosition().distSqr(c.getCenter())));
             for(var mob:mobs) {
                 if(result.size()>=256) break;
                 result.put(mob.getUUID(),mob);
