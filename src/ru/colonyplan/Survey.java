@@ -15,7 +15,8 @@ import java.util.HashSet;
 import java.util.List;
 
 /** Snapshot of one authorized colony. No world lookups by client-supplied citizen or building IDs. */
-public record Survey(String name, boolean raid, List<Building> buildings, List<Guard> guards, List<Enemy> enemies,List<Ally> allies) {
+public record Survey(String name, boolean raid, List<Building> buildings, List<Guard> guards, List<Enemy> enemies,List<Ally> allies,List<Resident> residents) {
+    record Resident(java.util.UUID uuid,int entityId,BlockPos pos,String name) {}
     public record Enemy(java.util.UUID id,BlockPos pos,String name,float hp,int entityId,String role) {}
     public record Ally(int entityId,BlockPos pos,String name,String job,String colony,float hp) {}
     // Keep even worst-case UTF-8 below the 2 MiB clientbound custom payload limit.
@@ -28,12 +29,13 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
     public record Guard(int id, BlockPos pos, String name, String job, float health, float maxHealth,
                         int armor, String weapon, int strength, int agility, int stamina, boolean loaded,int entityId,Route route) {}
 
-    record Route(BlockPos goal,java.util.UUID enemy,boolean ordered,List<BlockPos> nodes) {
+    record Route(BlockPos goal,java.util.UUID enemy,boolean ordered,List<BlockPos> nodes,String escort) {
         static final int LIMIT=32;
         static void write(RegistryFriendlyByteBuf out,Route r) {
             out.writeBoolean(r!=null);
             if(r==null) return;
             out.writeBlockPos(r.goal);out.writeBoolean(r.ordered);
+            out.writeUtf(r.escort,NAME);
             out.writeBoolean(r.enemy!=null);
             if(r.enemy!=null) out.writeUUID(r.enemy);
             out.writeVarInt(r.nodes.size());
@@ -42,10 +44,11 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
         static Route read(RegistryFriendlyByteBuf in) {
             if(!in.readBoolean()) return null;
             var goal=in.readBlockPos();boolean ordered=in.readBoolean();
+            var escort=in.readUtf(NAME);
             var enemy=in.readBoolean()?in.readUUID():null;
             var nodes=new ArrayList<BlockPos>();
             for(int i=count(in,LIMIT);i>0;i--) nodes.add(in.readBlockPos());
-            return new Route(goal,enemy,ordered,List.copyOf(nodes));
+            return new Route(goal,enemy,ordered,List.copyOf(nodes),escort);
         }
     }
 
@@ -86,14 +89,20 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
         buildings.sort(Comparator.comparing(Building::pos));
 
         var guards = new ArrayList<Guard>();
+        var residents=new ArrayList<Resident>();
         for (var citizen : colony.getCitizenManager().getCitizens()) {
-            if (guards.size() >= GUARDS) break;
             var job = citizen.getJob();
-            if (citizen.getColony() != colony || job == null || !job.isGuard()) continue;
+            if (citizen.getColony() != colony)continue;
             var entity = citizen.getEntity().orElse(null);
             if (entity != null && (!entity.isAlive() || entity.level() != colony.getWorld()
                     || entity.getCitizenData() != citizen)) continue;
             boolean live = entity != null;
+            if(job==null || !job.isGuard()){
+                if(live && residents.size()<512)
+                    residents.add(new Resident(entity.getUUID(),entity.getId(),entity.blockPosition(),label(citizen.getName(),NAME)));
+                continue;
+            }
+            if(guards.size()>=GUARDS)continue;
             var pos = live ? entity.blockPosition() : citizen.getLastPosition();
             if (pos == null || (!live && pos.equals(BlockPos.ZERO))) continue;
             var skills = citizen.getCitizenSkillHandler();
@@ -131,7 +140,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
                     key(citizen.getJob().getJobRegistryEntry().getTranslationKey(),NAME),label(other.getName(),NAME),entity.getHealth()));
             }
         }
-        return new Survey(label(colony.getName(), NAME), raid, List.copyOf(buildings), List.copyOf(guards),List.copyOf(enemies),List.copyOf(allies));
+        return new Survey(label(colony.getName(), NAME), raid, List.copyOf(buildings), List.copyOf(guards),List.copyOf(enemies),List.copyOf(allies),List.copyOf(residents));
     }
     static boolean allied(IColony colony,IColony other) {
         return other!=null && (colony.getConnectionManager().getColonyDiplomacyStatus(other.getID())==
@@ -204,6 +213,10 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
             out.writeVarInt(a.entityId);out.writeBlockPos(a.pos);out.writeUtf(a.name,NAME);
             out.writeUtf(a.job,NAME);out.writeUtf(a.colony,NAME);out.writeFloat(a.hp);
         }
+        out.writeVarInt(residents.size());
+        for(var r:residents){
+            out.writeUUID(r.uuid);out.writeVarInt(r.entityId);out.writeBlockPos(r.pos);out.writeUtf(r.name,NAME);
+        }
     }
 
     private static int count(RegistryFriendlyByteBuf in, int max) {
@@ -231,6 +244,8 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
         for(int i=count(in,256);i>0;i--) enemies.add(new Enemy(in.readUUID(),in.readBlockPos(),in.readUtf(NAME),in.readFloat(),in.readVarInt(),in.readUtf(NAME)));
         var allies=new ArrayList<Ally>();
         for(int i=count(in,128);i>0;i--) allies.add(new Ally(in.readVarInt(),in.readBlockPos(),in.readUtf(NAME),in.readUtf(NAME),in.readUtf(NAME),in.readFloat()));
-        return new Survey(name, raid, List.copyOf(buildings), List.copyOf(guards),List.copyOf(enemies),List.copyOf(allies));
+        var residents=new ArrayList<Resident>();
+        for(int i=count(in,512);i>0;i--) residents.add(new Resident(in.readUUID(),in.readVarInt(),in.readBlockPos(),in.readUtf(NAME)));
+        return new Survey(name, raid, List.copyOf(buildings), List.copyOf(guards),List.copyOf(enemies),List.copyOf(allies),List.copyOf(residents));
     }
 }

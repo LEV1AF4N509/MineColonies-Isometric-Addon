@@ -45,6 +45,8 @@ final class Orders {
         long patrolUntil,legUntil;
         int leg;
         BlockPos waypoint;
+        UUID ward;
+        String escort="";
         BlockPos destination(BlockPos center) {return waypoint==null?center:waypoint;}
 
         void patrol(ServerLevel world,Order order,EntityCitizen g,long now) {
@@ -145,7 +147,7 @@ final class Orders {
                 nodes.add(p);
             }
         }
-        return new Survey.Route(goal,enemy,order!=null,List.copyOf(nodes));
+        return new Survey.Route(goal,enemy,order!=null,List.copyOf(nodes),order==null?"":order.movement.escort);
     }
     private static final Map<UUID,Order> active=new HashMap<>();
 
@@ -271,12 +273,45 @@ final class Orders {
         double x=g.getX()-pos.getX()-.5, z=g.getZ()-pos.getZ()-.5;
         return Math.abs(g.getY()-pos.getY())<=.75 && x*x+z*z<=1.5*1.5;
     }
+    private static EntityCitizen resident(ServerLevel level,IColony c,UUID id){
+        if(!(level.getEntity(id) instanceof EntityCitizen e) || !e.isAlive() || e.isRemoved()
+                || !c.isCoordInColony(level,e.blockPosition()))return null;
+        var d=e.getCitizenData();
+        return d!=null && d.getColony()==c && d.getEntity().orElse(null)==e
+                && (d.getJob()==null || !d.getJob().isGuard())?e:null;
+    }
+    private static void escort(ServerLevel w,Order o,EntityCitizen g,EntityCitizen ward){
+        var m=o.movement;
+        m.waypoint=ward.blockPosition();
+        var last=ward.tickCount-ward.getLastHurtByMobTimestamp()<100?ward.getLastHurtByMob():null;
+        var threat=w.getEntitiesOfClass(Mob.class,ward.getBoundingBox().inflate(12),
+                mob->(mob.getTarget()==ward || mob==last) && canAttack(g,mob)
+                    && (hostile(o.colony,w,mob) || mob instanceof AbstractEntityMinecoloniesRaider r && r.getColony()==o.colony && mob.isAlive()))
+                .stream().min(Comparator.comparingDouble(mob->mob.distanceToSqr(ward))).orElse(null);
+        if(threat!=null && equipped(g)){
+            direct(g,o,threat,false);
+            return;
+        }
+        double d=g.distanceToSqr(ward);
+        if(d<=6.25){
+            var nav=g.getNavigation();
+            if(m.requested!=null && m.requested==nav.getPathResult() && !nav.isDone())nav.stop();
+            return;
+        }
+        if(d<16 && g.getThreatTable().getTargetMob()!=null)return;
+        if(d>=12.25)m.toward(g,m.waypoint,true);
+    }
     static String give(ServerPlayer p,IColony c,ColonyPlan.Request q) {
         if(!c.getPermissions().hasPermission(p,Action.RALLY_GUARDS)) return "Нет права на сбор стражи";
         var world=p.serverLevel();
         var pos=q.target();
         LivingEntity enemy=null;
-        if(q.action()==ColonyPlan.ATTACK) {
+        EntityCitizen ward=null;
+        if(q.action()==ColonyPlan.ESCORT){
+            ward=resident(world,c,q.enemy());
+            if(ward==null)return "Житель за пределами колонии или недоступен";
+            pos=ward.blockPosition();
+        } else if(q.action()==ColonyPlan.ATTACK) {
             enemy=attackers(c).get(q.enemy());
             if(enemy==null) return "Враг больше недоступен";
             pos=enemy.blockPosition();
@@ -287,7 +322,7 @@ final class Orders {
         } else return "Неизвестный приказ";
         int count=0,unarmed=0;
         var ids=new LinkedHashSet<>(q.guards());
-        var available=enemy==null?places(world,c,pos,ids.size()):List.<BlockPos>of();
+        var available=enemy==null && ward==null?places(world,c,pos,ids.size()):List.<BlockPos>of();
         for(int id:ids) {
             var g=guard(c,id);
             if(g==null || enemy!=null && !canAttack(g,enemy)) continue;
@@ -298,10 +333,14 @@ final class Orders {
                 available.remove(destination);
             }
             if(!g.blockPosition().closerThan(destination,MAX_MARCH)) continue;
-            var order=new Order(c,id,p.getUUID(),destination,enemy==null?null:enemy.getUUID(),world.getGameTime()+1200,new Movement());
+            var order=new Order(c,id,p.getUUID(),destination,enemy==null?null:enemy.getUUID(),ward==null?world.getGameTime()+1200:Long.MAX_VALUE,new Movement());
+            if(ward!=null){
+                order.movement.ward=ward.getUUID();
+                order.movement.escort=net.minecraft.util.StringUtil.truncateStringIfNecessary(ward.getCitizenData().getName(),96,false);
+            }
             var previous=active.put(g.getUUID(),order);
             if(previous!=null) {
-                boolean same=Objects.equals(previous.enemy,order.enemy) && (enemy!=null || previous.pos.equals(destination));
+                boolean same=Objects.equals(previous.movement.ward,order.movement.ward) && Objects.equals(previous.enemy,order.enemy) && (enemy!=null || previous.pos.equals(destination));
                 previous.movement.finish(same?null:g);
                 if(same) order.movement.requested=previous.movement.requested;
                 if(!Objects.equals(previous.enemy,order.enemy)) release(g,previous);
@@ -312,11 +351,12 @@ final class Orders {
                     g.getNavigation().stop();
             }
             else if(order.movement.requested==null)g.getNavigation().stop();
-            direct(g,order,enemy,true);
+            if(ward!=null)escort(world,order,g,ward);
+            else direct(g,order,enemy,true);
             count++;
         }
         if(count==0) return unarmed>0?"Атака невозможна • выдайте стражнику подходящее оружие":"Нет доступных стражников";
-        return (enemy==null?"Сбор  "+pos.getX()+" "+pos.getY()+" "+pos.getZ()+" • патруль 60 с":"Атака  "+enemy.getName().getString())
+        return (ward!=null?"Сопровождение • "+ward.getCitizenData().getName():enemy==null?"Сбор  "+pos.getX()+" "+pos.getY()+" "+pos.getZ()+" • патруль 60 с":"Атака  "+enemy.getName().getString())
                 +"   •   "+count+" / "+q.guards().size()+(unarmed>0?" • Без оружия: "+unarmed:"");
     }
     private static boolean equipped(EntityCitizen g) {
@@ -392,6 +432,12 @@ final class Orders {
                 o.movement.finish(g);
                 release(g,o);
                 return true;
+            }
+            if(o.movement.ward!=null){
+                var ward=resident(level,c,o.movement.ward);
+                if(ward==null){o.movement.finish(g);return true;}
+                escort(level,o,g,ward);
+                return false;
             }
             LivingEntity target=null;
             if(o.enemy!=null) {

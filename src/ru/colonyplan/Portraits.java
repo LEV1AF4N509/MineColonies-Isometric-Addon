@@ -13,6 +13,7 @@ final class Portraits {
     }
     static String role(String key) {
         String id=key.toLowerCase(Locale.ROOT);
+        if(id.equals("resident"))return "Житель";
         if(id.startsWith("entity.minecraft.")) return PlannerScreen.tr(key);
         if(id.contains("cavalry")) return "Кавалерист";
         if(id.contains("marksman")) return "Стрелок";

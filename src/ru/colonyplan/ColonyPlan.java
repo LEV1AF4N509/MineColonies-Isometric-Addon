@@ -33,7 +33,7 @@ public final class ColonyPlan {
     }
 
     static final int VIEW = 0, PLACE = 1, UPGRADE = 2, MOVE = 3, ATTACK = 4, OPEN=5;
-    static final int DIG=6,CANCEL_DIG=7;
+    static final int DIG=6,CANCEL_DIG=7,ESCORT=8;
     record Request(int session, BlockPos hall, int action, BlockPos target, String pack,
                    String path, int rotation, List<Integer> guards, UUID enemy,Clearing.Spec area) implements CustomPacketPayload {
         Request(int session,BlockPos hall,int action,BlockPos target,String pack,String path,int rotation,List<Integer> guards,UUID enemy) {
@@ -54,12 +54,12 @@ public final class ColonyPlan {
             b.writeByte(q.rotation);
             b.writeVarInt(q.guards.size());
             for(int id:q.guards) b.writeVarInt(id);
-            if(q.action==ATTACK) b.writeUUID(q.enemy);
+            if(q.action==ATTACK || q.action==ESCORT) b.writeUUID(q.enemy);
             if(q.action==DIG) q.area.write(b);
         }, b -> new Request(b.readInt(), b.readBlockPos(), b.readByte(),
                 b.readBlockPos(), b.readUtf(128), b.readUtf(384), b.readByte(),b));
         private Request(int session,BlockPos hall,int action,BlockPos target,String pack,String path,int rotation,RegistryFriendlyByteBuf b) {
-            this(session,hall,action,target,pack,path,rotation,readIds(b),action==ATTACK?b.readUUID():null,action==DIG?Clearing.Spec.read(b):null);
+            this(session,hall,action,target,pack,path,rotation,readIds(b),action==ATTACK||action==ESCORT?b.readUUID():null,action==DIG?Clearing.Spec.read(b):null);
         }
         static List<Integer> readIds(RegistryFriendlyByteBuf b) {
             int n=b.readVarInt();
@@ -87,7 +87,7 @@ public final class ColonyPlan {
     }
 
     private static void network(RegisterPayloadHandlersEvent e) {
-        var registrar = e.registrar("7").executesOn(HandlerThread.MAIN);
+        var registrar = e.registrar("8").executesOn(HandlerThread.MAIN);
         registrar.playToServer(Request.ID, Request.CODEC, ColonyPlan::handle);
         registrar.playToClient(Response.ID, Response.CODEC, (a, ctx) -> ClientHooks.receive(a));
     }
@@ -99,7 +99,7 @@ public final class ColonyPlan {
         boolean command = q.action != VIEW && q.action!=OPEN;
         long[] next = limits.computeIfAbsent(p, ignored -> new long[3]);
         long now = p.serverLevel().getGameTime();
-        int slot = q.action==MOVE || q.action==ATTACK ? 2 : command ? 1 : 0;
+        int slot = q.action==MOVE || q.action==ATTACK || q.action==ESCORT ? 2 : command ? 1 : 0;
         if (now < next[slot]) {
             if (command) ctx.reply(new Response(q.session, null, "Подождите секунду перед следующим заказом", true));
             return;
@@ -120,7 +120,7 @@ public final class ColonyPlan {
                         case VIEW,OPEN -> "";
                         case DIG -> Clearing.start(p,colony,q.area);
                         case CANCEL_DIG -> Clearing.cancel(p,colony);
-                        case MOVE,ATTACK -> Orders.give(p,colony,q);
+                        case MOVE,ATTACK,ESCORT -> Orders.give(p,colony,q);
                         case PLACE -> Construction.place(p, colony, q.target, q.pack, q.path, q.rotation);
                         case UPGRADE -> Construction.upgrade(p, colony, q.target);
                         default -> "Неизвестная команда";

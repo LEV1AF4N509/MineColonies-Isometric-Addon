@@ -667,6 +667,8 @@ final class IsometricMap implements AutoCloseable {
                 int sides=edge(t.x,t.z,old)|(old?0:atlasEdges(t.x,t.z));
                 terrainShader.safeGetUniform("Tile").set((float)((t.x*16)&511),(float)((t.z*16)&511),old?1f:0f,(float)sides);
                 (old?tile.chart:tile.ground).draw(model,terrainShader);
+                if(old || c.overhead || tile.trees.isEmpty())continue;
+                terrainShader.safeGetUniform("Tile").set((float)((t.x*16)&511),(float)((t.z*16)&511),0f,(float)(sides|4096));
                 for(var layer:tile.trees) if(!c.overhead && !hide(layer,c,anchor)) layer.mesh.draw(model,terrainShader);
             }
             VertexBuffer.unbind();

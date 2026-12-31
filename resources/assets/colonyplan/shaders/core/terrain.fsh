@@ -76,7 +76,13 @@ void main(){
     }
     if(below>1.25+smoothstep(2.0,12.0,rim)*44.0)discard;
     vec4 texel=texture(Sampler0,uv);
-    if(texel.a<0.1) discard;
+    // At night fill gaps in leaf textures with shaded foliage, so single
+    // pixels of birch bark or parchment don't sparkle through distant crowns.
+    bool canopy=(sides&4096)!=0;
+    if(canopy){
+        if(texel.a<.45 && Sun.z>.75)discard;
+        texel.rgb=mix(vec3(.24),texel.rgb,smoothstep(.15,.80,texel.a));
+    }else if(texel.a<.1)discard;
     vec3 sky=mix(vec3(.26,.34,.51),vec3(1.0,.99,.97),Sun.z);
     sky*=mix(vec3(1.0),vec3(1.12,.87,.71),Sun.w);
     sky*=.28+.72*pow(light.x,1.35);
@@ -109,5 +115,5 @@ void main(){
         paint=mix(paint*1.03,vec3(.85,.72,.49),.30)*mix(vec3(.65,.62,.58),vec3(1),Sun.z);
         color=mix(color,paint,feather*(col.a==3.0?1.0:.88)*(1.0-smoothstep(.7,3.8,below)));
     }
-    fragColor=vec4(color,col.a==3.0?1.0:texel.a)*ColorModulator;
+    fragColor=vec4(color,canopy || col.a==3.0?1.0:texel.a)*ColorModulator;
 }

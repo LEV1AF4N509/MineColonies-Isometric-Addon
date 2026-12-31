@@ -90,6 +90,7 @@ final class PlannerScreen extends Screen {
         int color(){return enemy!=null?0xffff6956:guard==null?0xff80caff:guard.loaded()?0xff7fe8a6:0xffc2b9ae;}
     }
     final List<Pin> pins=new ArrayList<>();
+    private final Map<Integer,Survey.Resident> civilians=new HashMap<>();
     private static final class Motion {
         net.minecraft.world.phys.Vec3 position;
         double dx,dy;
@@ -99,6 +100,7 @@ final class PlannerScreen extends Screen {
     private long frame;
     void layoutEnemies() {
         pins.clear();
+        civilians.clear();
         if(data==null || !guardMarkers()) {tracks.clear();return;}
         frame=System.nanoTime();
         tracks.values().removeIf(t->frame-t.time>1_000_000_000L);
@@ -111,6 +113,10 @@ final class PlannerScreen extends Screen {
             sorted.sort(Comparator.comparing((Survey.Enemy e)->!e.id().equals(focusEnemy)).thenComparing(Survey.Enemy::id));
             for(var e:sorted) locate(cells,e.pos(),e,null,e.entityId(),e.role(),e.name()+" "+(int)Math.ceil(e.hp())+" HP / ПКМ — атака",labels);
             for(var a:data.allies()) locate(cells,a.pos(),null,null,a.entityId(),a.job(),"Союзник • "+a.colony()+" / "+a.name()+" "+(int)Math.ceil(a.hp())+" HP",labels);
+            if(tab==GUARDS && !group.isEmpty())for(var r:data.residents()){
+                civilians.put(r.entityId(),r);
+                locate(cells,r.pos(),null,null,r.entityId(),"resident",r.name()+" / ПКМ — сопровождать",false);
+            }
         }
     }
     void locate(Set<Long> cells,BlockPos p,Survey.Enemy enemy,Survey.Guard guard,int entity,String job,String hint,boolean labels) {
@@ -191,7 +197,7 @@ final class PlannerScreen extends Screen {
         for(var guard:data.guards()) {
             var r=guard.route();
             if(r==null || !r.ordered() && !group.contains(guard.id())) continue;
-            int color=r.enemy()!=null?0xffff6554:r.ordered()?0xffffd485:0xff77e4c4;
+            int color=r.enemy()!=null?0xffff6554:!r.escort().isEmpty()?0xff77e4c4:r.ordered()?0xffffd485:0xff77e4c4;
             double x=px(guard.pos()),y=py(guard.pos());
             double u=px(r.goal()),v=py(r.goal());
             for(var pin:pins) {
@@ -206,7 +212,7 @@ final class PlannerScreen extends Screen {
                 x=nx;y=ny;
             }
             segment(g,x,y,u,v,color,true);
-            if(r.enemy()==null && overMap(u,v)) {
+            if(r.enemy()==null && r.escort().isEmpty() && overMap(u,v)) {
                 int a=(int)u,b=(int)v;
                 g.fill(a-5,b-5,a+6,b+6,0xa0101923);
                 g.renderOutline(a-5,b-5,11,11,color);
@@ -636,7 +642,8 @@ final class PlannerScreen extends Screen {
                 text(g,"В руке  "+tr(guard.weapon()),x,top+47,TEXT,w);
             } else text(g,"Вне зоны видимости",x,top+30,MUTED,w);
             text(g,"Сила "+guard.strength()+"   Ловкость "+guard.agility(),x,top+60,TEXT,w);
-            text(g,"Выносливость "+guard.stamina(),x,top+72,TEXT,w);
+            var route=guard.route();
+            text(g,route!=null && !route.escort().isEmpty()?"Охрана • "+route.escort():"Выносливость "+guard.stamina(),x,top+72,TEXT,w);
             top+=88;
         }
         if(data.guards().isEmpty()) text(g,"В колонии нет стражи",x,top,MUTED,w);
@@ -702,6 +709,7 @@ final class PlannerScreen extends Screen {
         String help=CameraKeys.label(CameraKeys.LEFT)+"/"+CameraKeys.label(CameraKeys.RIGHT)+" — поворот   "+
                 CameraKeys.label(CameraKeys.PAN)+" — сдвиг   Колесо — масштаб";
         if(cam.overhead) help="ЛКМ — угол и Y   Tab — X / Z   ПКМ — сдвиг";
+        else if(tab==GUARDS && !group.isEmpty())help="ПКМ по жителю — охрана   По врагу — атака   По земле — сбор";
         if(!cam.overhead && mx>=right-97 && mx<right-21 && my<=22)
             tip=CameraKeys.label(CameraKeys.ORBIT)+" — вращать мышью, "+CameraKeys.label(CameraKeys.RESET)+" — сброс";
         text(g,help,6,height-12,MUTED,rail-10);
@@ -735,6 +743,12 @@ final class PlannerScreen extends Screen {
     private void command(double x,double y) {
         var enemy=enemyAt(x,y);
         if(enemy==null) for(var pin:pins) if(pin.enemy==null && pin.guard==null && pin.hit(x,y)) {
+            var resident=civilians.get(pin.entityId);
+            if(resident!=null){
+                focusEnemy=null;waypoint=null;commandTick=ticks;
+                PacketDistributor.sendToServer(new Request(session,hall,ESCORT,resident.pos(),"","",0,List.copyOf(group),resident.uuid()));
+                return;
+            }
             say("Союзники подчиняются своей колонии");return;
         }
         BlockPos pos=enemy==null?map.pick(cam,x,y):enemy.pos();

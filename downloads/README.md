@@ -4,6 +4,14 @@ Install **one** JAR in the `mods` folder. Remove the older version before upgrad
 
 Положите в папку `mods` **один** JAR. Перед обновлением уберите старую версию.
 
+## [0.8.4 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.4.jar)
+
+Select guards and right-click a citizen of your colony to [assign an escort](../v084-escort.png). A new order replaces the escort. Fixed bright spots in foliage on the [night map](../v084-night.png). Update the client and server to 0.8.4 (protocol 8).
+
+Выберите стражников и нажмите ПКМ по жителю своей колонии, чтобы [назначить охрану](../v084-defense.png). Новый приказ отменяет сопровождение. Исправлены ночные засветы листвы. Обновите клиент и сервер до 0.8.4 (протокол 8).
+
+SHA-256 · `d70e6c8677d51ad4a0a7807d6a024805527c716b89b5033386175ad9c749cf64`
+
 ## [0.8.3 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.3.jar)
 
 [Set a clearing area with one click](../v083-dig.png), adjust its width and depth, and zoom out for the [automatic atlas](../v083-map.png). Guard paths now omit misleading routes. Update the client and server together (protocol 7).
