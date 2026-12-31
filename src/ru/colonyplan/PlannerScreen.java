@@ -347,7 +347,7 @@ final class PlannerScreen extends Screen {
         data=a.survey();
         if(focusEnemy!=null && data.enemies().stream().noneMatch(e->e.id().equals(focusEnemy))) focusEnemy=null;
         if(clearing.status.isEmpty()!=a.clearing().isEmpty() && cam.overhead) {
-            confirm=false;clearing.start=null;clearing.dragging=false;
+            confirm=false;clearing.start=null;clearing.focus=0;
         }
         clearing.status=a.clearing();
         sortBuildings();
@@ -371,7 +371,7 @@ final class PlannerScreen extends Screen {
     }
     void reset(int mode) {
         siteError="";
-        cam.overhead=false;clearing.dragging=false;
+        cam.overhead=false;clearing.focus=0;
         clearPreview();
         tab=mode; selected=null; plan=null; anchor=null; group.clear();
         scroll=0; selecting=placed=false;
@@ -701,7 +701,7 @@ final class PlannerScreen extends Screen {
         if(data!=null) text(g,(data.raid()?"РЕЙД  /  ":"")+data.name(),7,9,data.raid()?RED:GOLD,rail-(rail>=239?180:131));
         String help=CameraKeys.label(CameraKeys.LEFT)+"/"+CameraKeys.label(CameraKeys.RIGHT)+" — поворот   "+
                 CameraKeys.label(CameraKeys.PAN)+" — сдвиг   Колесо — масштаб";
-        if(cam.overhead) help="ЛКМ — выделить   ПКМ — сдвиг   Esc — назад";
+        if(cam.overhead) help="ЛКМ — угол и Y   Tab — X / Z   ПКМ — сдвиг";
         if(!cam.overhead && mx>=right-97 && mx<right-21 && my<=22)
             tip=CameraKeys.label(CameraKeys.ORBIT)+" — вращать мышью, "+CameraKeys.label(CameraKeys.RESET)+" — сброс";
         text(g,help,6,height-12,MUTED,rail-10);
@@ -744,6 +744,7 @@ final class PlannerScreen extends Screen {
         PacketDistributor.sendToServer(new Request(session,hall,enemy==null?MOVE:ATTACK,pos,"","",0,List.copyOf(group),focusEnemy));
     }
     @Override public boolean mouseClicked(double x,double y,int button) {
+        if(cam.overhead)clearing.focus=0;
         if(!siteError.isEmpty()){
             if(button==0 && Math.abs(x-width/2.0)<Math.min(260,width-20)/2-12 && y>=height/2+21 && y<height/2+38)siteError="";
             return true;
@@ -804,7 +805,6 @@ final class PlannerScreen extends Screen {
         return cameraRelease(InputConstants.getKey(key,scan)) || super.keyReleased(key,scan,mods);
     }
     @Override public void mouseMoved(double x,double y) {
-        if(clearing.dragging) {clearing.move(x,y);return;}
         if(rightClick) {
             if(Math.hypot(x-pressX,y-pressY)<4) return;
             rightClick=false;
@@ -823,7 +823,6 @@ final class PlannerScreen extends Screen {
         return selecting || !held.isEmpty();
     }
     @Override public boolean mouseReleased(double x,double y,int button) {
-        if(button==0 && clearing.dragging) {clearing.finish(x,y);return true;}
         boolean camera=cameraRelease(InputConstants.Type.MOUSE.getOrCreate(button));
         if(button==1 && rightClick) {
             rightClick=false;
@@ -846,7 +845,12 @@ final class PlannerScreen extends Screen {
         }
         return true;
     }
+    @Override public boolean charTyped(char c,int mods) {
+        if(cam.overhead && clearing.focus!=0){clearing.type(c);return true;}
+        return super.charTyped(c,mods);
+    }
     @Override public boolean keyPressed(int key,int scan,int mods) {
+        if(cam.overhead && clearing.key(key))return true;
         if(!siteError.isEmpty()){if(key==256 || key==257)siteError="";return true;}
         if(key!=256 && cameraPress(InputConstants.getKey(key,scan),mx,my)) return true;
         if(plan!=null && materials==null && key>=262 && key<=265) {

@@ -54,6 +54,9 @@ final class IsometricMap implements AutoCloseable {
     static void remember(net.neoforged.neoforge.event.level.ChunkEvent.Unload e) {
         if(!(e.getLevel() instanceof ClientLevel w) || !MC.isSameThread() || w!=MC.level
                 || !(e.getChunk() instanceof net.minecraft.world.level.chunk.LevelChunk chunk) || chunk.isEmpty())return;
+        snapshot(w,chunk);
+    }
+    private static int[] snapshot(ClientLevel w,net.minecraft.world.level.chunk.LevelChunk chunk) {
         var pos=chunk.getPos();
         int[] pixels=new int[256];
         var cursor=new BlockPos.MutableBlockPos();
@@ -72,6 +75,7 @@ final class IsometricMap implements AutoCloseable {
             pixels[i]=(kind<<24)|(1025+y);
         }
         memory(w).put(BlockPos.asLong(pos.x,0,pos.z),pixels);
+        return pixels;
     }
 
     static void register(net.neoforged.neoforge.client.event.RegisterShadersEvent event) {
@@ -563,7 +567,7 @@ final class IsometricMap implements AutoCloseable {
         }
     }
 
-    private record Tile(int x,int z,int distance) {}
+    private record Tile(int x,int z,int distance,boolean detail,boolean loaded) {}
     private static final ResourceLocation PAPER=art("vellum"),GROVE=art("grove"),RANGE=art("range");
     private static ResourceLocation art(String file){
         return ResourceLocation.fromNamespaceAndPath("colonyplan","textures/map/"+file+".png");
@@ -593,22 +597,25 @@ final class IsometricMap implements AutoCloseable {
         boolean hasHistory=false;
         int cx=(int)Math.floor(c.x/16), cz=(int)Math.floor(c.z/16);
         int radius=Math.clamp((int)Math.ceil((width+height*1.7)/(32*c.zoom))+2,3,12);
+        // Keep the editable area exact. Far terrain uses the chart even on high render distances.
+        int detailRadius=c.overhead || anchor!=null || c.zoom>=6 ? radius : c.zoom<=3.5?3:4;
         var visible=new ArrayList<Tile>();
         var keep=new HashSet<Long>();
         for(int x=cx-radius;x<=cx+radius;x++) for(int z=cz-radius;z<=cz+radius;z++) {
             long key=BlockPos.asLong(x,0,z);
             boolean loaded=world.getChunkSource().hasChunk(x,z);
             if(!loaded && !surveyed.containsKey(key))continue;
-            if(!loaded)hasHistory=true;
+            boolean detail=loaded && Math.max(Math.abs(x-cx),Math.abs(z-cz))<=detailRadius;
+            if(!detail)hasHistory=true;
             var previous=tiles.get(key);
-            if(previous!=null && loaded!=(previous.ground!=null)){
+            if(previous!=null && detail!=(previous.ground!=null)){
                 tiles.remove(key).close();
                 eraseHeights(x*16,z*16);
             }
             // Fill missing terrain before refreshing existing meshes. Otherwise slow
             // systems can keep rebuilding the centre without ever reaching the rim.
             int priority=tiles.containsKey(BlockPos.asLong(x,0,z))?1024:0;
-            visible.add(new Tile(x,z,priority+(x-cx)*(x-cx)+(z-cz)*(z-cz)));
+            visible.add(new Tile(x,z,priority+(x-cx)*(x-cx)+(z-cz)*(z-cz),detail,loaded));
             keep.add(BlockPos.asLong(x,0,z));
         }
         tiles.entrySet().removeIf(e -> {
@@ -624,8 +631,11 @@ final class IsometricMap implements AutoCloseable {
             var prior=tiles.get(key);
             if(prior!=null && (prior.ground==null || world.getGameTime()-prior.ground.stamp<100)) continue;
             if(prior!=null) prior.close();
-            if(world.getChunkSource().hasChunk(t.x,t.z))tiles.put(key,tile(t.x,t.z));
-            else tiles.put(key,oldTile(t.x,t.z,surveyed.get(key)));
+            if(t.detail)tiles.put(key,tile(t.x,t.z));
+            else {
+                var pixels=t.loaded?snapshot(world,world.getChunk(t.x,t.z)):surveyed.get(key);
+                if(pixels!=null)tiles.put(key,oldTile(t.x,t.z,pixels));
+            }
             if(System.nanoTime()>until) break;
         }
         RenderSystem.enableDepthTest();

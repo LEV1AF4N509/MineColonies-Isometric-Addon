@@ -87,7 +87,7 @@ public final class ColonyPlan {
     }
 
     private static void network(RegisterPayloadHandlersEvent e) {
-        var registrar = e.registrar("6").executesOn(HandlerThread.MAIN);
+        var registrar = e.registrar("7").executesOn(HandlerThread.MAIN);
         registrar.playToServer(Request.ID, Request.CODEC, ColonyPlan::handle);
         registrar.playToClient(Response.ID, Response.CODEC, (a, ctx) -> ClientHooks.receive(a));
     }

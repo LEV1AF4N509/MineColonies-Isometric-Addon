@@ -1,6 +1,6 @@
 # MineColonies Isometric Addon
 
-**[Download the mod · Скачать мод (JAR, 0.8.2)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.2.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
+**[Download the mod · Скачать мод (JAR, 0.8.3)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.3.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
 
 Plan your town and direct its guards from an isometric map. This unofficial **Minecraft Java 1.21.1** addon appears in the mod list as **Colony Plan**. The map follows the day and night cycle while the game keeps running.
 
@@ -9,7 +9,7 @@ Plan your town and direct its guards from an isometric map. This unofficial **Mi
 ## Install
 
 1. Set up **NeoForge** and [MineColonies](https://www.curseforge.com/minecraft/mc-mods/minecolonies) with its dependencies, including [Structurize](https://www.curseforge.com/minecraft/mc-mods/structurize).
-2. Put `colonyplan-0.8.2.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. For multiplayer, install the same version on both sides.
+2. Put `colonyplan-0.8.3.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. **Multiplayer requires 0.8.3 on the client and server (protocol 7).**
 3. Press **I** inside your colony or right-click your town hall and choose **Изометрия** in the top left. You need colony membership and hut access. The shortcut centers the camera on your character, who can still take damage. Use **Центр** to return the view to the town hall. The planner currently uses Russian interface text. Camera key bindings have English and Russian labels.
 
 | Tested setup | Version |
@@ -22,17 +22,15 @@ Plan your town and direct its guards from an isometric map. This unofficial **Mi
 
 **Single-player tested.** Dedicated servers have not been verified. Back up your world before trying the mod.
 
-## Map and melee combat in 0.8.2
+## Map and guard orders
 
-Press **I** to open the map. Loaded chunks stay in 3D at every zoom level. When a chunk unloads, the atlas shows its last known surface as a drawing. Blank parchment marks unexplored terrain. The client keeps up to 8,192 snapshots in memory and clears them when you leave the world.
+Press **I** and zoom out. Distant chunks automatically turn into a drawing around a 7×7 or 9×9 area of 3D terrain. Zoom in, place a building or open the clearing tool to see all loaded terrain in 3D again. Minecraft’s render distance stays unchanged.
 
-In **0.8.2**, the colors of the 3D terrain blend into the atlas over roughly nine blocks. The transition works on land and water, removing the dark line that used to cut across lakes.
+![The colony in 3D surrounded by the illustrated atlas](v083-map.png)
 
-![Forest Outpost with 3D forest and water fading into the parchment atlas](atlas.png)
+The atlas can also show the last known surface of unloaded chunks. The client keeps up to 8,192 snapshots until you leave the world. Blank parchment marks unexplored terrain.
 
-Lighting and shadows now account for the weather, nearby blocks and local light sources.
-
-In **Стража**, select a guard and right-click an enemy. Give knights a suitable sword and huscarls an axe. A new attack order cancels the previous route, and armed knights close to striking distance. The target frame follows the enemy model.
+In **Стража**, select a guard and right-click an enemy. Give knights a suitable sword and huscarls an axe. A new move order cancels the previous route. If a path ends far from the target, a dotted line shows the direction only. The destination may be unreachable.
 
 ## Building placement in 0.7.1
 
@@ -40,11 +38,18 @@ If a new blueprint overlaps a building, the planner moves it to the nearest avai
 
 The server rejects overlapping footprints even at different heights and keeps the hut block in your inventory. Both Shire warehouse designs can now be placed on open water.
 
-## Patrols and clearing in 0.7.0
+## Patrols and clearing
 
 Guards patrol for 60 game seconds after arrival. A new order replaces the patrol.
 
-Open **I → Строить → Расчистка участка**. Drag with the left mouse button to select up to 16×16 blocks. Choose 1–8 layers from the highest point, select materials and click **Расчистить** then **Подтвердить**. An idle builder uses tools and submits MineColonies requests for missing equipment. Digging stops at unselected materials and is limited to 12 blocks below the colony center. One task per colony. Logging out, changing dimensions or restarting the server cancels remaining work.
+1. Open **I → Строить → Расчистка участка**. Left-click once to set the top-left corner. The selection extends right and down.
+2. Enter **X** and **Z** from 1 to 16. The default is **10×10**. Tab switches fields.
+3. Check the materials and Y range. The builder removes selected blocks from the top down, including the anchor block’s Y level. Leaves do not set the anchor height. Use **+** for up to seven extra layers below it.
+4. Click **Расчистить** and then **Подтвердить**. All available materials are selected by default. Deselect anything you want to keep.
+
+![A 3×2 clearing preview with 13 blocks selected and gravel excluded](v083-dig.png)
+
+An idle builder clears leaves, logs, soil and stone on slopes. Tree canopies require an axe. Liquids, unsupported blocks and excluded materials stop work in that column. The clearing area cannot overlap buildings or extend more than 12 blocks below the colony center. Only one task can run per colony. Logging out, changing dimensions or restarting the server cancels remaining work. Removed blocks stay removed.
 
 ## Controls
 
@@ -69,18 +74,16 @@ Open **Строить** to preview a hut and check materials. In survival, carry
 ## Установка
 
 1. Установите NeoForge для Minecraft 1.21.1, MineColonies и его зависимости, включая Structurize. Проверенные версии указаны выше. Rival Colonies для игры не обязателен.
-2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. Для сетевой игры нужна одинаковая версия у игроков и на сервере. Проверка проводилась в одиночной игре.
+2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. **Для сетевой игры обновите клиент и сервер до 0.8.3 (протокол 7).** Проверка проводилась в одиночной игре.
 3. Сделайте резервную копию мира. На территории своей колонии нажмите **I** (латинская клавиша). Можно также нажать ПКМ по ратуше и выбрать **«Изометрия»** слева сверху. Нужно состоять в колонии и иметь право доступа к хижинам. Камера откроется у персонажа. Кнопка **«Центр»** вернёт её к ратуше. Игра не останавливается, персонаж может получить урон.
 
-### Карта и ближний бой в 0.8.2
+### Карта и приказы стражникам
 
-Нажмите **I**, чтобы открыть карту. Загруженные чанки остаются объёмными при любом масштабе. Когда чанк выгружается, [атлас](atlas.png) показывает рисунок его последней известной поверхности. Неизведанные участки остаются пустыми. В памяти хранится до 8 192 снимков. При выходе из мира история очищается.
+Нажмите **I** и отдалите камеру. [Дальние чанки превратятся в рисунок](v083-map.png), а в центре останется объёмная область 7×7 или 9×9 чанков. Приблизьте карту, выберите место для постройки или откройте расчистку, чтобы снова увидеть всю загруженную местность в объёме. Настройки дальности прорисовки Minecraft не меняются.
 
-В **0.8.2** цвета объёмного ландшафта плавно переходят в рисунок атласа на протяжении примерно девяти блоков. Переход заметен и на суше, и на воде. На озёрах исчезла тёмная линия вдоль границы прорисовки.
+После выгрузки чанка атлас показывает его последнюю известную поверхность. В памяти хранится до 8 192 снимков. При выходе из мира история очищается. Неизведанные участки остаются пустыми.
 
-Освещение и тени учитывают погоду, соседние блоки и местные источники света.
-
-Во вкладке **«Стража»** выберите бойца и нажмите ПКМ по врагу. Рыцарю нужен подходящий меч, хускарлу — топор. Новый приказ на атаку отменяет прежний маршрут. Вооружённые рыцари подходят на расстояние удара, а рамка цели следует за моделью противника.
+Рыцарю нужен подходящий меч, хускарлу — топор. Новый приказ на перемещение отменяет старый маршрут. Если рассчитанный путь заканчивается далеко от цели, на карте остаётся только пунктир направления. По нему нельзя судить о проходимости.
 
 ### Размещение зданий в 0.7.1
 
@@ -88,11 +91,16 @@ Open **Строить** to preview a hut and check materials. In survival, carry
 
 Сервер проверяет границы зданий по X и Z даже при разной высоте. Если участки пересекаются, блок хижины останется в инвентаре. Оба варианта склада Shire теперь можно ставить на открытой воде.
 
-### Патрули и расчистка в 0.7.0
+### Патрули и расчистка
 
 После прибытия к точке сбора стражник патрулирует окрестности 60 игровых секунд. Новый приказ заменяет патруль.
 
-Откройте **I → Строить → Расчистка участка**. Камера переключится на вид сверху. Зажмите ЛКМ и выделите до 16×16 блоков. Задайте от 1 до 8 слоёв от высшей точки без листвы, выберите типы блоков, нажмите **Расчистить** и **Подтвердить**. Невыбранный материал останавливает копку в своём столбце. Доступны обычные грунты, некоторые породы камня и ванильные брёвна. Участок не должен пересекать здания колонии. Нижняя граница проходит на 12 блоков ниже центра колонии и всегда остаётся минимум на 32 блока выше дна мира.
+1. Откройте **I → Строить → Расчистка участка**. Одним щелчком ЛКМ укажите верхний левый угол. Рамка идёт вправо и вниз.
+2. Введите размеры **X** и **Z** от 1 до 16 блоков. По умолчанию выбран участок **10×10**. Клавиша Tab переключает поля.
+3. Проверьте [список материалов и диапазон Y](v083-dig.png). Строитель снимает блоки сверху до высоты опоры включительно. Листва не меняет высоту опоры. Кнопка **+** добавляет до семи слоёв ниже неё.
+4. По умолчанию включены все доступные материалы. Снимите отметки с тех, которые хотите сохранить. Нажмите **Расчистить**, затем **Подтвердить**.
+
+Строитель убирает листву, брёвна, траву, грунт и обычные горные породы на склоне. Для кроны нужен топор. Жидкости, недоступные и исключённые материалы останавливают работу в своём столбце. Участок не должен пересекать здания. Нижняя граница проходит не глубже 12 блоков под центром колонии и минимум на 32 блока выше дна мира.
 
 Нужны права на управление хижинами и разрушение блоков, свободный строитель и построенная хижина строителя. Инструменты изнашиваются. При нехватке строитель создаёт запрос MineColonies. Для доставки со склада нужен курьер. На колонию доступно одно задание. Его можно отменить в панели расчистки. При выходе инициатора из игры, смене измерения или перезапуске сервера задание прекращается. Уже снятые блоки не восстанавливаются.
 

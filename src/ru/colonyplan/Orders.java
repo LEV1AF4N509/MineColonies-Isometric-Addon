@@ -132,8 +132,9 @@ final class Orders {
             var target=level.getEntity(enemy);
             if(target==null || !target.isAlive()) return null;
             goal=target.blockPosition();
-            if(moving && !path.getEndNode().asBlockPos().closerThan(goal,3))moving=false;
         }
+        // A partial path to a fence or an unrelated AI job is not a route to the order.
+        if(order!=null && moving && !path.getEndNode().asBlockPos().closerThan(goal,enemy==null?1.6:3)) moving=false;
         var nodes=new ArrayList<BlockPos>();
         if(moving) {
             int start=Math.max(0,path.getNextNodeIndex()),end=path.getNodeCount();
@@ -305,7 +306,11 @@ final class Orders {
                 if(same) order.movement.requested=previous.movement.requested;
                 if(!Objects.equals(previous.enemy,order.enemy)) release(g,previous);
             }
-            if(enemy==null) order.movement.deferPatrol(g);
+            if(enemy==null) {
+                order.movement.deferPatrol(g);
+                if(order.movement.requested==null && g.getThreatTable().getTargetMob()==null)
+                    g.getNavigation().stop();
+            }
             else if(order.movement.requested==null)g.getNavigation().stop();
             direct(g,order,enemy,true);
             count++;

@@ -4,6 +4,14 @@ Install **one** JAR in the `mods` folder. Remove the older version before upgrad
 
 Положите в папку `mods` **один** JAR. Перед обновлением уберите старую версию.
 
+## [0.8.3 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.3.jar)
+
+[Set a clearing area with one click](../v083-dig.png), adjust its width and depth, and zoom out for the [automatic atlas](../v083-map.png). Guard paths now omit misleading routes. Update the client and server together (protocol 7).
+
+Укажите угол участка одним щелчком, задайте размеры и глубину расчистки. При отдалении дальние чанки автоматически становятся рисунком. Исправлено отображение путей стражи. Обновите клиент и сервер до 0.8.3 (протокол 7).
+
+SHA-256 · `aab1e39156e2d4e02f36d6bd2645e5212005e4de88e23d6228aa09af632afd8d`
+
 ## [0.8.2 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.2.jar)
 
 [Loaded terrain blends into the atlas](../atlas.png) on land and water. The dark seam across water is gone.

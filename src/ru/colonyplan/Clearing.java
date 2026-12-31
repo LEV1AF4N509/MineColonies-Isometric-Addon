@@ -39,8 +39,10 @@ final class Clearing {
         Blocks.CALCITE,Blocks.DEEPSLATE,Blocks.SNOW_BLOCK,Blocks.COBBLESTONE);
     static boolean allowed(BlockState s) {
         return !s.hasBlockEntity() && s.getFluidState().isEmpty() && (EARTH.contains(s.getBlock()) ||
-            s.is(BlockTags.LOGS) && BuiltInRegistries.BLOCK.getKey(s.getBlock()).getNamespace().equals("minecraft"));
+            s.is(BlockTags.LEAVES) || s.is(BlockTags.LOGS) || s.is(BlockTags.DIRT) || s.is(BlockTags.BASE_STONE_OVERWORLD)
+            || s.is(Blocks.SHORT_GRASS) || s.is(Blocks.TALL_GRASS) || s.is(Blocks.SNOW));
     }
+    static int surface(Level w,int x,int z) {return w.getHeight(Heightmap.Types.WORLD_SURFACE,x,z)-1;}
     record Spec(BlockPos corner,int width,int length,int depth,List<ResourceLocation> types) {
         void write(RegistryFriendlyByteBuf b) {
             b.writeBlockPos(corner);b.writeByte(width);b.writeByte(length);b.writeByte(depth);
@@ -78,9 +80,9 @@ final class Clearing {
             && perms.isColonyMember(p) && perms.hasPermission(p,Action.ACCESS_HUTS)
             && perms.hasPermission(p,Action.MANAGE_HUTS) && perms.hasPermission(p,Action.BREAK_BLOCKS);
     }
-    private static boolean protectedSite(IColony c,Spec s) {
+    private static boolean protectedSite(IColony c,Spec s,int highest) {
         var min=s.corner.atY(s.bottom());
-        var max=s.corner.offset(s.width-1,0,s.length-1);
+        var max=s.corner.offset(s.width-1,0,s.length-1).atY(highest);
         var box=AABB.encapsulatingFullBlocks(min,max);
         for(var b:c.getServerBuildingManager().getBuildings().values()) {
             if(box.contains(Vec3.atCenterOf(b.getPosition()))) return true;
@@ -109,15 +111,15 @@ final class Clearing {
         var w=p.serverLevel();
         if(s.bottom()<Math.max(w.getMinBuildHeight()+32,c.getCenter().getY()-12)
                 || s.corner.getY()>=w.getMaxBuildHeight()) return "Слишком глубоко относительно центра колонии";
-        int highest=Integer.MIN_VALUE;
         var blocks=new ArrayList<Target>();
+        int highest=s.corner.getY();
         for(int i=0;i<s.width;i++) for(int k=0;k<s.length;k++) {
             var a=s.corner.offset(i,0,k);
             if(!w.isInWorldBounds(a) || !w.isLoaded(a) || !c.isCoordInColony(w,a) ||
                 !w.getWorldBorder().isWithinBounds(a)) return "Участок должен быть внутри загруженной колонии";
-            int y=top(w,a.getX(),a.getZ());
+            if(i==0 && k==0 && top(w,a.getX(),a.getZ())!=s.corner.getY()) return "Высота изменилась. Выберите опору заново";
+            int y=surface(w,a.getX(),a.getZ());
             highest=Math.max(highest,y);
-            if(y>s.corner.getY()) return "Высота изменилась. Выделите участок заново";
             for(;y>=s.bottom();y--) {
                 var q=a.atY(y);var state=w.getBlockState(q);
                 if(state.isAir()) continue;
@@ -126,8 +128,7 @@ final class Clearing {
                 blocks.add(new Target(q,state));
             }
         }
-        if(highest!=s.corner.getY()) return "Обновите высоту выделения";
-        if(protectedSite(c,s)) return "Участок пересекает здание колонии";
+        if(protectedSite(c,s,highest)) return "Участок пересекает здание колонии";
         if(blocks.isEmpty()) return "Нет выбранных блоков на поверхности";
         blocks.sort(Comparator.comparingInt((Target t)->t.pos.getY()).reversed());
         var job=new Job(c,p.getUUID(),s,blocks);
@@ -154,7 +155,7 @@ final class Clearing {
         final UUID owner;
         final Spec area;
         final List<Target> todo;
-        final int total;
+        final int total,highest;
         EntityCitizen worker;
         Target target;
         long nextWalk,nextCheck,stuckSince;
@@ -163,6 +164,7 @@ final class Clearing {
         Object path;
         Job(IColony c,UUID id,Spec s,List<Target> blocks) {
             colony=c;owner=id;area=s;todo=blocks;total=blocks.size();
+            highest=Math.max(s.corner.getY(),blocks.getFirst().pos.getY());
         }
         void stop() {
             if(worker!=null && path!=null && path==worker.getNavigation().getPathResult()) worker.getNavigation().stop();
@@ -195,31 +197,46 @@ final class Clearing {
             }
             BlockPos pos=target.pos;
             if(!w.isLoaded(pos)) {state="Чанк выгружен";nextCheck=now+40;return null;}
-            if(w.getBlockState(pos)!=target.state || !exposed(w,pos)) {
+            var live=w.getBlockState(pos);
+            if(live.getBlock()!=target.state.getBlock() || !allowed(live) || !exposed(w,pos)) {
                 todo.remove(target);target=null;return null;
+            }
+            if(live!=target.state) {
+                // Leaf distance changes as neighbouring logs disappear.
+                int index=todo.indexOf(target);
+                target=new Target(pos,live);todo.set(index,target);
             }
             if(!w.mayInteract(p,pos) || !w.getWorldBorder().isWithinBounds(pos) || !colony.isCoordInColony(w,pos))
                 return "Участок больше недоступен";
             var ai=(EntityAIStructureBuilder)worker.getCitizenData().getJob().getWorkerAI();
-            if(!ai.holdEfficientTool(target.state,pos)) {
+            var material=live.is(BlockTags.LEAVES)?Blocks.OAK_LOG.defaultBlockState():
+                    live.is(Blocks.SHORT_GRASS)||live.is(Blocks.TALL_GRASS)?Blocks.DIRT.defaultBlockState():live;
+            if(!ai.holdEfficientTool(material,pos)) {
                 state="Ждём инструмент";nextCheck=now+60;stuckSince=0;progress=0;return null;
             }
             var tool=worker.getMainHandItem();
-            if(tool.isEmpty() || !tool.isDamageableItem() || tool.getDestroySpeed(target.state)<=1
+            if(tool.isEmpty() || !tool.isDamageableItem() || tool.getDestroySpeed(material)<=1
                     || target.state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(target.state)) {
                 state="Нет подходящего инструмента";nextCheck=now+60;return null;
             }
             var center=Vec3.atCenterOf(pos);
-            if(worker.getEyePosition().distanceToSqr(center)>16 || pos.equals(worker.blockPosition().below())) {
-                state="Строитель в пути";progress=0;
+            // Work high exposed columns from nearby open ground, never from underground.
+            var feet=worker.blockPosition();
+            boolean outside=feet.getY()>top(w,feet.getX(),feet.getZ());
+            var reach=outside && center.y>worker.getEyeY()?new Vec3(center.x,worker.getEyeY(),center.z):center;
+            if(worker.getEyePosition().distanceToSqr(reach)>16 || pos.equals(worker.blockPosition().below())) {
+                state="Строитель в пути";
                 if(stuckSince==0) stuckSince=now;
                 if(now-stuckSince>600) return "Строитель не нашёл проход";
                 if(now>=nextWalk) {
                     var dest=pos;
                     double best=Double.MAX_VALUE;
-                    for(var dir:Direction.Plane.HORIZONTAL) for(int h=-1;h<=1;h++) {
-                        var q=pos.relative(dir).above(h);
-                        if(!w.isLoaded(q) || !w.getBlockState(q).isAir() || !w.getBlockState(q.above()).isAir()
+                    for(int dx=-3;dx<=3;dx++) for(int dz=-3;dz<=3;dz++) {
+                        if(dx*dx+dz*dz>10 || dx==0&&dz==0)continue;
+                        var q=pos.offset(dx,0,dz);
+                        if(!w.isLoaded(q))continue;
+                        q=q.atY(top(w,q.getX(),q.getZ())+1);
+                        if(q.getY()>pos.getY()+1 || !w.getBlockState(q).isAir() || !w.getBlockState(q.above()).isAir()
                            || !w.getBlockState(q.below()).isFaceSturdy(w,q.below(),Direction.UP)) continue;
                         var distance=worker.blockPosition().distSqr(q);
                         if(distance<best) {dest=q;best=distance;}
@@ -233,6 +250,7 @@ final class Clearing {
                 return null;
             }
             stop();
+            if(!worker.getNavigation().isDone())worker.getNavigation().stop();
             if(!w.getEntitiesOfClass(LivingEntity.class,new AABB(pos.above())).isEmpty()) {
                 state="Уберите юнитов";nextCheck=now+20;return null;
             }
@@ -240,7 +258,7 @@ final class Clearing {
             worker.swing(InteractionHand.MAIN_HAND);
             progress+=5;
             if(progress<Math.max(10,ai.getBlockMiningTime(target.state,pos))) return null;
-            if(protectedSite(colony,area) || w.getBlockEntity(pos)!=null ||
+            if(protectedSite(colony,area,highest) || w.getBlockEntity(pos)!=null ||
                     NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(w,pos,target.state,p)).isCanceled())
                 return "Расчистка остановлена защитой";
             if(w.getBlockState(pos)!=target.state) return "Блок изменился";
