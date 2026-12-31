@@ -16,6 +16,7 @@ final class PlannerScreen extends Screen {
     static final int TEXT=0xffedf5f4, MUTED=0xffa4bdc8, GOLD=0xffffd485, MINT=0xff77e4c4,
             BG=0xff101e29, PANEL=0xff192e3c, ACTIVE=0xff22665c, RED=0xffff937c;
     final IsoCamera cam=new IsoCamera();
+    final ClearPanel clearing=new ClearPanel(this);
     BlockPos hall;
     private boolean locateHall;
     final int session=new Random().nextInt();
@@ -290,6 +291,10 @@ final class PlannerScreen extends Screen {
         if(locateHall) {hall=a.hall();locateHall=false;}
         boolean first=data==null;
         data=a.survey();
+        if(clearing.status.isEmpty()!=a.clearing().isEmpty() && cam.overhead) {
+            confirm=false;clearing.start=null;clearing.dragging=false;
+        }
+        clearing.status=a.clearing();
         sortBuildings();
         if(first) {
             var town=find(hall);
@@ -309,6 +314,7 @@ final class PlannerScreen extends Screen {
         map.preview(null);
     }
     void reset(int mode) {
+        cam.overhead=false;clearing.dragging=false;
         clearPreview();
         tab=mode; selected=null; plan=null; anchor=null; group.clear();
         scroll=0; selecting=placed=false;
@@ -447,6 +453,7 @@ final class PlannerScreen extends Screen {
             button(g,x+i*(part+2),7,part,labels[i],tab==i,()->reset(mode));
         }
         if(data==null) {text(g,"Связь с ратушей…",x,38,MUTED,w);return;}
+        if(cam.overhead) {clearing.side(g,x,w);return;}
         if(materials!=null) {
             button(g,x,32,w,"<  К проекту",false,()->{materials=null;scroll=0;});
             text(g,"Ресурсы  /  ур. "+level,x,58,GOLD,w);
@@ -474,18 +481,19 @@ final class PlannerScreen extends Screen {
                 var b=buildings.get(i);
                 row(g,53+(i-scroll)*18,tr(b.name()),(b.ordered()?"+  ":"")+b.level(),false,()->select(b));
             }
-        } else if(styles.isEmpty()) text(g,"Нет доступных стилей",x,38,MUTED,w);
+        } else if(styles.isEmpty()) button(g,x,32,w,"Расчистка участка",false,clearing::enter);
         else {
             button(g,x,32,18,"<",false,()->catalog(-1));
             button(g,x+w-18,32,18,">",false,()->catalog(1));
             text(g,styles.get(style),x+23,37,GOLD,w-46);
             prioritize();
-            list(g,56,plans.size(),18);
-            if(plans.isEmpty()) text(g,indexing?"Чтение схем…":"Нет доступных зданий",x,61,MUTED,w);
+            button(g,x,54,w,clearing.status.isEmpty()?"Расчистка участка":"Расчистка • "+clearing.status,!clearing.status.isEmpty(),clearing::enter);
+            list(g,76,plans.size(),18);
+            if(plans.isEmpty()) text(g,indexing?"Чтение схем…":"Нет доступных зданий",x,81,MUTED,w);
             for(int i=scroll;i<Math.min(scroll+rows,total);i++) {
                 var p=plans.get(i);
                 int count=owned.getOrDefault(p.hut(),0);
-                int rowY=56+(i-scroll)*18;
+                int rowY=76+(i-scroll)*18;
                 row(g,rowY,p.name(),count>0?"×"+count:">",count>0,()->choose(p));
                 if(count>0 && mx>=rail && my>=rowY && my<rowY+18) tip="В инвентаре: "+count;
             }
@@ -572,9 +580,10 @@ final class PlannerScreen extends Screen {
     }
 
     boolean overMap(double x,double y) { return x>=0 && x<rail && y>25 && y<height-17; }
-    boolean guardMarkers() {return tab==GUARDS || data.raid() && plan==null;}
+    boolean guardMarkers() {return !cam.overhead && (tab==GUARDS || data.raid() && plan==null);}
     void markers(GuiGraphics g) {
         if(data==null) return;
+        if(cam.overhead) {clearing.overlay(g);return;}
         if(tab!=GUARDS && plan==null) for(var b:data.buildings()) {
             int x=px(b.pos()),y=py(b.pos());
             boolean hover=Math.abs(mx-x)<=7 && Math.abs(my-y)<=7;
@@ -596,7 +605,7 @@ final class PlannerScreen extends Screen {
         long now=System.nanoTime();
         if(!minecraft.isWindowActive()) {held.clear();rightClick=false;}
         int dir=(held.contains(CameraKeys.RIGHT)?1:0)-(held.contains(CameraKeys.LEFT)?1:0);
-        if(dir!=0) cam.rotate(dir*100*Math.min(.1,(now-rotatedAt)*1e-9));
+        if(dir!=0 && !cam.overhead) cam.rotate(dir*100*Math.min(.1,(now-rotatedAt)*1e-9));
         rotatedAt=now;
         mx=mouseX;my=mouseY;tip="";hits.clear();total=rows=0;
         g.fill(0,0,width,height,BG);
@@ -612,14 +621,18 @@ final class PlannerScreen extends Screen {
         if(mx>=rail-24 && my<23) tip=collapsed?"Развернуть панель":"Свернуть панель";
         int right=rail-26;
         button(g,right-18,4,18,"×",false,this::onClose);
+        if(cam.overhead) button(g,right-97,4,76,"Вид сверху",true,()->reset(CATALOG));
+        else {
         button(g,right-40,4,19,">",false,()->cam.rotate(90));
         button(g,right-76,4,34,(Math.round(cam.angle())%360)+"°",false,()->cam.setAngle(0));
         button(g,right-97,4,19,"<",false,()->cam.rotate(-90));
+        }
         if(rail>=239) button(g,right-146,4,47,"Центр",false,()->center(hall));
         if(data!=null) text(g,(data.raid()?"РЕЙД  /  ":"")+data.name(),7,9,data.raid()?RED:GOLD,rail-(rail>=239?180:131));
         String help=CameraKeys.label(CameraKeys.LEFT)+"/"+CameraKeys.label(CameraKeys.RIGHT)+" — поворот   "+
                 CameraKeys.label(CameraKeys.PAN)+" — сдвиг   Колесо — масштаб";
-        if(mx>=right-97 && mx<right-21 && my<=22)
+        if(cam.overhead) help="ЛКМ — выделить   ПКМ — сдвиг   Esc — назад";
+        if(!cam.overhead && mx>=right-97 && mx<right-21 && my<=22)
             tip=CameraKeys.label(CameraKeys.ORBIT)+" — вращать мышью, "+CameraKeys.label(CameraKeys.RESET)+" — сброс";
         text(g,help,6,height-12,MUTED,rail-10);
         if(!collapsed) side(g);
@@ -659,6 +672,10 @@ final class PlannerScreen extends Screen {
         if(overMap(x,y) && cameraPress(InputConstants.Type.MOUSE.getOrCreate(button),x,y)) return true;
         if(button!=0) return button==1 && rightClick;
         if(!overMap(x,y) || data==null) return false;
+        if(cam.overhead) {
+            if(clearing.status.isEmpty() && !pending) clearing.begin(x,y);
+            return true;
+        }
         if(tab==GUARDS) {selecting=true;startX=(int)x;startY=(int)y;return true;}
         for(var pin:pins) if(pin.guard!=null && pin.hit(x,y)) {
             guards(pin.guard,false);return true;
@@ -682,6 +699,7 @@ final class PlannerScreen extends Screen {
     }
     private boolean cameraPress(InputConstants.Key input,double x,double y) {
         for(var key:new KeyMapping[]{CameraKeys.LEFT,CameraKeys.RIGHT,CameraKeys.ORBIT,CameraKeys.PAN,CameraKeys.RESET}) {
+            if(cam.overhead && key!=CameraKeys.PAN) continue;
             if(!key.isActiveAndMatches(input)) continue;
             if(held.add(key)) {
                 if(key==CameraKeys.RESET) cam.setAngle(0);
@@ -702,6 +720,7 @@ final class PlannerScreen extends Screen {
         return cameraRelease(InputConstants.getKey(key,scan)) || super.keyReleased(key,scan,mods);
     }
     @Override public void mouseMoved(double x,double y) {
+        if(clearing.dragging) {clearing.move(x,y);return;}
         if(rightClick) {
             if(Math.hypot(x-pressX,y-pressY)<4) return;
             rightClick=false;
@@ -719,6 +738,7 @@ final class PlannerScreen extends Screen {
         return selecting || !held.isEmpty();
     }
     @Override public boolean mouseReleased(double x,double y,int button) {
+        if(button==0 && clearing.dragging) {clearing.finish(x,y);return true;}
         boolean camera=cameraRelease(InputConstants.Type.MOUSE.getOrCreate(button));
         if(button==1 && rightClick) {
             rightClick=false;
@@ -756,7 +776,7 @@ final class PlannerScreen extends Screen {
             case 256 -> {
                 if(confirm) confirm=false;
                 else if(materials!=null) {materials=null;scroll=0;}
-                else if(plan!=null || selected!=null) reset(tab);
+                else if(plan!=null || selected!=null || cam.overhead) reset(tab);
                 else onClose();
             }
             default -> {return super.keyPressed(key,scan,mods);}

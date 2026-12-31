@@ -1,6 +1,6 @@
 # MineColonies Isometric Addon
 
-**[Download the mod · Скачать мод (JAR, 0.6.0)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.6.0.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
+**[Download the mod · Скачать мод (JAR, 0.7.0)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.7.0.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
 
 Plan your town and direct its guards from an isometric map. This unofficial **Minecraft Java 1.21.1** addon appears in the mod list as **Colony Plan**. The map follows the day and night cycle while the game keeps running.
 
@@ -9,7 +9,7 @@ Plan your town and direct its guards from an isometric map. This unofficial **Mi
 ## Install
 
 1. Set up **NeoForge** and [MineColonies](https://www.curseforge.com/minecraft/mc-mods/minecolonies) with its dependencies, including [Structurize](https://www.curseforge.com/minecraft/mc-mods/structurize).
-2. Put `colonyplan-0.6.0.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. For multiplayer, install the same version on both sides.
+2. Put `colonyplan-0.7.0.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. For multiplayer, install the same version on both sides.
 3. Press **I** inside your colony or right-click your town hall and choose **Изометрия** in the top left. You need colony membership and hut access. The shortcut centers the camera on your character, who can still take damage. Use **Центр** to return the view to the town hall. The planner currently uses Russian interface text. Camera key bindings have English and Russian labels.
 
 | Tested setup | Version |
@@ -21,6 +21,12 @@ Plan your town and direct its guards from an isometric map. This unofficial **Mi
 | Rival Colonies | Optional at runtime, tested with and without 0.9.0 |
 
 **Single-player tested.** Dedicated servers have not been verified. Back up your world before trying the mod. Only loaded chunks appear on the map.
+
+## Patrols and clearing in 0.7.0
+
+Guards patrol for 60 game seconds after arrival. A new order replaces the patrol.
+
+Open **I → Строить → Расчистка участка**. Drag with the left mouse button to select up to 16×16 blocks. Choose 1–8 layers from the highest point, select materials and click **Расчистить** then **Подтвердить**. An idle builder uses tools and submits MineColonies requests for missing equipment. Digging stops at unselected materials and is limited to 12 blocks below the colony center. One task per colony. Logging out, changing dimensions or restarting the server cancels remaining work.
 
 ## Controls
 
@@ -48,6 +54,14 @@ Open **Строить** to preview a hut and check materials. In survival, carry
 2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. Для сетевой игры нужна одинаковая версия у игроков и на сервере. Проверка проводилась в одиночной игре.
 3. Сделайте резервную копию мира. На территории своей колонии нажмите **I** (латинская клавиша). Можно также нажать ПКМ по ратуше и выбрать **«Изометрия»** слева сверху. Нужно состоять в колонии и иметь право доступа к хижинам. Камера откроется у персонажа. Кнопка **«Центр»** вернёт её к ратуше. Игра не останавливается, персонаж может получить урон.
 
+### Патрули и расчистка в 0.7.0
+
+После прибытия к точке сбора стражник патрулирует окрестности 60 игровых секунд. Новый приказ заменяет патруль.
+
+Откройте **I → Строить → Расчистка участка**. Камера переключится на вид сверху. Зажмите ЛКМ и выделите до 16×16 блоков. Задайте от 1 до 8 слоёв от высшей точки без листвы, выберите типы блоков, нажмите **Расчистить** и **Подтвердить**. Невыбранный материал останавливает копку в своём столбце. Доступны обычные грунты, некоторые породы камня и ванильные брёвна. Участок не должен пересекать здания колонии. Нижняя граница проходит на 12 блоков ниже центра колонии и всегда остаётся минимум на 32 блока выше дна мира.
+
+Нужны права на управление хижинами и разрушение блоков, свободный строитель и построенная хижина строителя. Инструменты изнашиваются. При нехватке строитель создаёт запрос MineColonies. Для доставки со склада нужен курьер. На колонию доступно одно задание. Его можно отменить в панели расчистки. При выходе инициатора из игры, смене измерения или перезапуске сервера задание прекращается. Уже снятые блоки не восстанавливаются.
+
 ### Что изменилось в 0.6.0
 
 - Клавишу **I** можно заменить в настройках управления Minecraft. Найдите «Открыть изометрию в колонии».
@@ -65,7 +79,7 @@ Open **Строить** to preview a hut and check materials. In survival, carry
 
 ### Оборона
 
-На вкладке **«Стража»** выберите бойца ЛКМ или обведите отряд рамкой. Shift меняет состав группы. Короткий ПКМ по земле отдаёт приказ идти, по противнику — атаковать. Приказы действуют до 60 секунд, в том числе вне рейда. Нужно право на сбор стражи. Союзников можно осматривать, командовать можно своей стражей.
+На вкладке **«Стража»** выберите бойца ЛКМ или обведите отряд рамкой. Shift меняет состав группы. Короткий ПКМ по земле отдаёт приказ идти, по противнику — атаковать. Команды работают и вне рейда. Нужно право на сбор стражи. Союзников можно осматривать, командовать можно своей стражей.
 
 Золотая линия ведёт к месту сбора, красная — к врагу. Пунктир показывает направление на участке, где путь ещё неизвестен. При приближении портреты сменяются моделями. Поворачивайте камеру клавишами **Q / E** или средней кнопкой мыши, перемещайте зажатой ПКМ, меняйте масштаб колесом. **Home** возвращает исходный угол.
 

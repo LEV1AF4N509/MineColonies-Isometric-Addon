@@ -7,6 +7,7 @@ import org.joml.Matrix4f;
 final class IsoCamera {
     static final double A = 1 / Math.sqrt(2), B = 1 / Math.sqrt(6), C = 1 / Math.sqrt(3);
     double x,y,z, zoom = 5, midX, midY;
+    boolean overhead;
     private double angle, u=1, v=1;
     double angle() {return angle;}
     void setAngle(double degrees) {
@@ -19,13 +20,15 @@ final class IsoCamera {
     int quadrant() {return (int)Math.round(angle/90)&3;}
     private double u() {return u;}
     private double v() {return v;}
-    double screenX(double wx, double wz) {return midX + zoom*A*(u()*(wx-x)-v()*(wz-z));}
+    double screenX(double wx, double wz) {return midX + zoom*(overhead?wx-x:A*(u()*(wx-x)-v()*(wz-z)));}
     double depth(double wx,double wy,double wz) {return C*(v*(wx-x)+(wy-y)+u*(wz-z));}
-    double screenY(double wx, double wy, double wz) {return midY + zoom*B*(v()*(wx-x)+u()*(wz-z)-2*(wy-y));}
+    double screenY(double wx, double wy, double wz) {return midY + zoom*(overhead?wz-z:B*(v()*(wx-x)+u()*(wz-z)-2*(wy-y)));}
     double worldX(double sx, double sy, double plane) {
+        if(overhead) return x+(sx-midX)/zoom;
         return x + (u()*(sx-midX)/A + v()*(sy-midY)/B)/(2*zoom) + v()*(plane-y);
     }
     double worldZ(double sx, double sy, double plane) {
+        if(overhead) return z+(sy-midY)/zoom;
         return z + (-v()*(sx-midX)/A + u()*(sy-midY)/B)/(2*zoom) + u()*(plane-y);
     }
     void drag(double dx, double dy) {
@@ -39,6 +42,8 @@ final class IsoCamera {
         z += oldZ-worldZ(sx,sy,y);
     }
     Matrix4f matrix(int ox, int oy, int oz) {
+        if(overhead) return new Matrix4f((float)zoom,0,0,0, 0,0,1,0, 0,(float)zoom,0,0,
+                (float)midX,(float)midY,0,1).translate((float)(ox-x),(float)(oy-y),(float)(oz-z));
         // Keep depth independent of zoom so a large colony stays between the GUI clipping planes.
         float a=(float)(A*zoom), b=(float)(B*zoom), c=(float)C;
         float ux=(float)u, vz=(float)v;

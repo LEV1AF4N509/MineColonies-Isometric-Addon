@@ -512,7 +512,7 @@ final class IsometricMap implements AutoCloseable {
                 var model=new Matrix4f(base).mul(c.matrix(t.x*16,0,t.z*16));
                 terrainShader.safeGetUniform("Tile").set((float)((t.x*16)&511),(float)((t.z*16)&511),0f,0f);
                 tile.ground.draw(model,terrainShader);
-                for(var layer:tile.trees) if(!hide(layer,c,anchor)) layer.mesh.draw(model,terrainShader);
+                for(var layer:tile.trees) if(!c.overhead && !hide(layer,c,anchor)) layer.mesh.draw(model,terrainShader);
             }
             VertexBuffer.unbind();
             RenderSystem.setShaderColor(1,1,1,1);

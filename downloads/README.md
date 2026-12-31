@@ -4,6 +4,14 @@ Install **one** JAR in the `mods` folder. Remove the older version before upgrad
 
 Положите в папку `mods` **один** JAR. Перед обновлением уберите старую версию.
 
+## [0.7.0 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.7.0.jar)
+
+Guard patrols and top-down terrain clearing with builder tools. Update both client and server.
+
+Минутный патруль и расчистка территории строителем с расходом инструментов. Обновите клиент и сервер.
+
+SHA-256 · `a77c54db1f37206a49cb8e90d9573c480a413d1eea51c2320837bc5d08a24b75`
+
 ## [0.6.0 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.6.0.jar)
 
 Press **I** inside your colony to open the map. This version adds a collapsible panel, sorting by building level, inventory priority and unit outlines. Guards reuse active paths when possible.

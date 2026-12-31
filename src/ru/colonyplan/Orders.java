@@ -38,6 +38,36 @@ final class Orders {
     private record Order(IColony colony, int citizen, UUID player, BlockPos pos, UUID enemy, long expires, Movement movement) {}
 
     private static final class Movement {
+        long patrolUntil,legUntil;
+        int leg;
+        BlockPos waypoint;
+        BlockPos destination(BlockPos center) {return waypoint==null?center:waypoint;}
+
+        void patrol(ServerLevel world,Order order,EntityCitizen g,long now) {
+            if(patrolUntil==0) {
+                if(!arrived(g,order.pos)) return;
+                patrolUntil=now+1200;
+                leg=order.citizen%4;
+            }
+            if(now<legUntil && waypoint!=null && !arrived(g,waypoint) && clear(world,waypoint)) return;
+            if(g.getThreatTable().getTargetMob()!=null) return;
+            // Choose a nearby point connected by a short walk on the same floor.
+            for(int i=0;i<4;i++) {
+                var dir=Direction.from2DDataValue((leg++)&3);
+                var next=order.pos;
+                for(int d=1;d<=4;d++) {
+                    var q=order.pos.relative(dir,d);
+                    if(!world.isLoaded(q) || !order.colony.isCoordInColony(world,q) ||
+                            !world.getWorldBorder().isWithinBounds(q) || !clear(world,q)
+                            || !world.getBlockState(q.below()).isFaceSturdy(world,q.below(),Direction.UP)
+                            || world.getBlockState(q).getBlock() instanceof net.minecraft.world.level.block.BaseFireBlock
+                            || world.getBlockState(q.below()).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)) break;
+                    next=q;
+                }
+                if(!arrived(g,next)) {waypoint=next;legUntil=now+140;nextAttempt=0;return;}
+            }
+            waypoint=order.pos;legUntil=now+60;
+        }
         private PathResult<?> requested;
         private long nextAttempt;
         private BlockPos lastStart;
@@ -92,7 +122,7 @@ final class Orders {
         var path=g.getNavigation().getPath();
         boolean moving=path!=null && !path.isDone() && path.getNodeCount()>0;
         if(order==null && !moving) return null;
-        var goal=order==null?path.getEndNode().asBlockPos():order.pos;
+        var goal=order==null?path.getEndNode().asBlockPos():order.movement.destination(order.pos);
         UUID enemy=order==null?null:order.enemy;
         if(enemy!=null && g.level() instanceof ServerLevel level) {
             var target=level.getEntity(enemy);
@@ -265,7 +295,7 @@ final class Orders {
             count++;
         }
         if(count==0) return "Нет доступных стражников";
-        return (enemy==null?"Сбор  "+pos.getX()+" "+pos.getY()+" "+pos.getZ():"Атака  "+enemy.getName().getString())
+        return (enemy==null?"Сбор  "+pos.getX()+" "+pos.getY()+" "+pos.getZ()+" • патруль 60 с":"Атака  "+enemy.getName().getString())
                 +"   •   "+count+" / "+q.guards().size();
     }
     private static boolean canAttack(EntityCitizen g, LivingEntity target) {
@@ -277,7 +307,8 @@ final class Orders {
         if(old!=null && order.enemy.equals(old.getUUID())) guard.getThreatTable().removeCurrentTarget();
     }
     private static void direct(EntityCitizen g,Order order,LivingEntity target,boolean first) {
-        var pos=target==null?order.pos:target.blockPosition();
+        var pos=target==null?order.movement.destination(order.pos):target.blockPosition();
+        if(target==null && order.movement.patrolUntil!=0 && g.getThreatTable().getTargetMob()!=null) return;
         var worker=g.getCitizenData().getJob().getWorkerAI();
         if(worker instanceof AbstractEntityAIGuard<?,?> ai) {
             var state=ai.getState();
@@ -323,7 +354,7 @@ final class Orders {
                 o.movement.finish(null);
                 return true;
             }
-            if(p==null || p.level()!=level || !p.isAlive() || p.isSpectator() || level.getGameTime()>=o.expires
+            if(p==null || p.level()!=level || !p.isAlive() || p.isSpectator() || level.getGameTime()>=(o.movement.patrolUntil==0?o.expires:o.movement.patrolUntil)
                     || !c.getPermissions().isColonyMember(p) || !c.getPermissions().hasPermission(p,Action.RALLY_GUARDS)) {
                 o.movement.finish(g);
                 release(g,o);
@@ -340,10 +371,11 @@ final class Orders {
                     return true;
                 }
             } else if(!level.isLoaded(o.pos) || !c.isCoordInColony(level,o.pos)
-                    || !clear(level,o.pos) || arrived(g,o.pos)) {
+                    || !clear(level,o.pos)) {
                 o.movement.finish(g);
                 return true;
             }
+            if(o.enemy==null) o.movement.patrol(level,o,g,level.getGameTime());
             direct(g,o,target,false);
             return false;
         });
