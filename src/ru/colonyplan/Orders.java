@@ -12,6 +12,10 @@ import com.minecolonies.api.entity.ai.statemachine.states.IAIState;
 import com.minecolonies.api.entity.mobs.AbstractEntityMinecoloniesRaider;
 import com.minecolonies.core.entity.citizen.EntityCitizen;
 import com.minecolonies.core.entity.ai.workers.guard.AbstractEntityAIGuard;
+import com.minecolonies.core.entity.ai.workers.guard.EntityAIMelee;
+import com.minecolonies.core.colony.jobs.guard.JobHuscarl;
+import com.minecolonies.api.equipment.ModEquipmentTypes;
+import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.core.entity.pathfinding.pathjobs.IDestinationPathJob;
 import com.minecolonies.core.entity.pathfinding.pathresults.PathResult;
 import net.minecraft.core.BlockPos;
@@ -128,6 +132,7 @@ final class Orders {
             var target=level.getEntity(enemy);
             if(target==null || !target.isAlive()) return null;
             goal=target.blockPosition();
+            if(moving && !path.getEndNode().asBlockPos().closerThan(goal,3))moving=false;
         }
         var nodes=new ArrayList<BlockPos>();
         if(moving) {
@@ -279,12 +284,13 @@ final class Orders {
                     || !world.getWorldBorder().isWithinBounds(pos)) return "Выберите точку внутри колонии";
             if(!clear(world,pos)) return "Выберите свободную точку на суше";
         } else return "Неизвестный приказ";
-        int count=0;
+        int count=0,unarmed=0;
         var ids=new LinkedHashSet<>(q.guards());
         var available=enemy==null?places(world,c,pos,ids.size()):List.<BlockPos>of();
         for(int id:ids) {
             var g=guard(c,id);
             if(g==null || enemy!=null && !canAttack(g,enemy)) continue;
+            if(enemy!=null && !equipped(g)){unarmed++;continue;}
             BlockPos destination=pos;
             if(!available.isEmpty()) {
                 destination=available.stream().min(Comparator.comparingDouble(g.blockPosition()::distSqr)).orElseThrow();
@@ -300,12 +306,20 @@ final class Orders {
                 if(!Objects.equals(previous.enemy,order.enemy)) release(g,previous);
             }
             if(enemy==null) order.movement.deferPatrol(g);
+            else if(order.movement.requested==null)g.getNavigation().stop();
             direct(g,order,enemy,true);
             count++;
         }
-        if(count==0) return "Нет доступных стражников";
+        if(count==0) return unarmed>0?"Атака невозможна • выдайте стражнику подходящее оружие":"Нет доступных стражников";
         return (enemy==null?"Сбор  "+pos.getX()+" "+pos.getY()+" "+pos.getZ()+" • патруль 60 с":"Атака  "+enemy.getName().getString())
-                +"   •   "+count+" / "+q.guards().size();
+                +"   •   "+count+" / "+q.guards().size()+(unarmed>0?" • Без оружия: "+unarmed:"");
+    }
+    private static boolean equipped(EntityCitizen g) {
+        var d=g.getCitizenData();
+        if(!(d.getJob().getWorkerAI() instanceof EntityAIMelee))return true;
+        var type=d.getJob() instanceof JobHuscarl?ModEquipmentTypes.axe.get():ModEquipmentTypes.sword.get();
+        return d.getWorkBuilding()!=null && InventoryUtils.getFirstSlotOfItemHandlerContainingEquipment(
+                g.getInventoryCitizen(),type,0,d.getWorkBuilding().getMaxEquipmentLevel())>=0;
     }
     private static boolean canAttack(EntityCitizen g, LivingEntity target) {
         return !g.isAlliedTo(target) && !target.isAlliedTo(g) && g.canAttack(target);
@@ -322,7 +336,7 @@ final class Orders {
         if(worker instanceof AbstractEntityAIGuard<?,?> ai) {
             var state=ai.getState();
             if(state==AIWorkerState.GUARD_FLEE || state==AIWorkerState.GUARD_REGEN
-                    || state==AIWorkerState.PREPARING || target==null && state==CombatAIStates.ATTACKING) return;
+                    || target==null && (state==AIWorkerState.PREPARING || state==CombatAIStates.ATTACKING)) return;
         }
         if(first && target==null && worker instanceof AbstractEntityAIGuard<?,?> ai
                 && ai.getState()==AIWorkerState.GUARD_SLEEP && ai.canHelp(g.blockPosition())) {
@@ -337,7 +351,12 @@ final class Orders {
                 if(worker instanceof AbstractEntityAIGuard<?,?> ai)
                     ai.startHelpCitizen(target);
             }
-            if(g.distanceToSqr(target)<100 || worker instanceof AbstractEntityAIGuard<?,?> ai
+            if(worker instanceof EntityAIMelee) {
+                if(g.distanceToSqr(target)<=4 && g.hasLineOfSight(target)) {
+                    if(!g.getNavigation().isDone())g.getNavigation().stop();
+                    return;
+                }
+            } else if(g.distanceToSqr(target)<100 || worker instanceof AbstractEntityAIGuard<?,?> ai
                     && ai.getState()==CombatAIStates.ATTACKING && !g.getNavigation().isDone()
                     && g.getNavigation().getPathResult()!=order.movement.requested) return;
         } else if(arrived(g,pos)) {
@@ -374,7 +393,7 @@ final class Orders {
                 // Recheck the chosen UUID without scanning the entire colony for every active order.
                 target=targets.computeIfAbsent(c,Orders::raiders).get(o.enemy);
                 if(target==null && level.getEntity(o.enemy) instanceof Mob mob && hostile(c,level,mob)) target=mob;
-                if(target==null || !canAttack(g,target)) {
+                if(target==null || !canAttack(g,target) || !equipped(g)) {
                     o.movement.finish(g);
                     release(g,o);
                     return true;

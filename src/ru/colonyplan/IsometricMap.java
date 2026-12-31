@@ -42,6 +42,37 @@ final class IsometricMap implements AutoCloseable {
     private final net.minecraft.client.renderer.texture.DynamicTexture heights=
             new net.minecraft.client.renderer.texture.DynamicTexture(512,512,true);
     private boolean dirty;
+    // Surface data only. No chunk, entity or GPU references survive unloading.
+    private static final Map<ClientLevel,Map<Long,int[]>> history=new WeakHashMap<>();
+    private final Map<Long,int[]> surveyed=memory(world);
+    int remembered(){return (int)tiles.values().stream().filter(t->t.ground==null).count();}
+    private static Map<Long,int[]> memory(ClientLevel w) {
+        return history.computeIfAbsent(w,k->new LinkedHashMap<>(256,.75f,true){
+            @Override protected boolean removeEldestEntry(Map.Entry<Long,int[]> e){return size()>8192;}
+        });
+    }
+    static void remember(net.neoforged.neoforge.event.level.ChunkEvent.Unload e) {
+        if(!(e.getLevel() instanceof ClientLevel w) || !MC.isSameThread() || w!=MC.level
+                || !(e.getChunk() instanceof net.minecraft.world.level.chunk.LevelChunk chunk) || chunk.isEmpty())return;
+        var pos=chunk.getPos();
+        int[] pixels=new int[256];
+        var cursor=new BlockPos.MutableBlockPos();
+        int min=w.getMinBuildHeight();
+        for(int i=0;i<256;i++){
+            int x=pos.getMinBlockX()+(i>>4),z=pos.getMinBlockZ()+(i&15);
+            int y=chunk.getHeight(Heightmap.Types.MOTION_BLOCKING,x,z);
+            var top=chunk.getBlockState(cursor.set(x,y,z));
+            int kind=top.is(BlockTags.LEAVES)?2:top.is(Blocks.WATER)?3:top.is(BlockTags.SAND)?4:
+                    top.is(BlockTags.DIRT)?1:top.is(Blocks.SNOW_BLOCK)?5:6;
+            if(kind==2)while(y>min){
+                var b=chunk.getBlockState(cursor.set(x,y,z));
+                if(!b.isAir()&&!b.is(BlockTags.LEAVES)&&!b.is(BlockTags.LOGS))break;
+                y--;
+            }
+            pixels[i]=(kind<<24)|(1025+y);
+        }
+        memory(w).put(BlockPos.asLong(pos.x,0,pos.z),pixels);
+    }
 
     static void register(net.neoforged.neoforge.client.event.RegisterShadersEvent event) {
         try {
@@ -56,9 +87,11 @@ final class IsometricMap implements AutoCloseable {
         float partial=MC.getTimer().getGameTimeDeltaPartialTick(false);
         double angle=world.getSunAngle(partial);
         float dx=-(float)Math.sin(angle),up=(float)Math.cos(angle);
-        float day=Math.clamp((up+.16f)*2.65f,0f,1f);
+        float day=Math.clamp((up+.22f)*2.1f,0f,1f);
         day=day*day*(3-2*day);
-        float dusk=Math.max(0,1-Math.abs(up)*2.4f);
+        float weather=1f-.28f*world.getRainLevel(partial)-.22f*world.getThunderLevel(partial);
+        float dusk=Math.max(0,1-Math.abs(up)*2.4f)*weather;
+        day*=weather;
         terrainShader.setSampler("HeightMap",heights.getId());
         terrainShader.safeGetUniform("Sun").set(dx,up,day,dusk);
     }
@@ -77,8 +110,8 @@ final class IsometricMap implements AutoCloseable {
     private record Canopy(int x,int z,int low,int high,Mesh mesh) {}
     private record Terrain(Mesh ground,Mesh chart,List<Canopy> trees,int elevation,int symbol) implements AutoCloseable {
         public void close() {
-            ground.close();
-            chart.close();
+            if(ground!=null)ground.close();
+            if(chart!=null)chart.close();
             for(var layer:trees) layer.mesh.close();
         }
     }
@@ -138,15 +171,27 @@ final class IsometricMap implements AutoCloseable {
         return ((sky<<4)|block)<<24;
     }
 
-    private int cornerLight(BlockPos p,int dx,int dz,int packed) {
+    private int cornerLight(BlockPos p,Direction side,float x,float y,float z,int packed) {
         int base=(packed>>>24)&15;
         if(base==15) return packed;
-        int total=base;
+        int total=base,sky=packed>>>28,n=1;
+        int dx=x<.5f?-1:1, dy=y<.5f?-1:1, dz=z<.5f?-1:1;
+        int blocked=0;
         for(int i=1;i<=3;i++) {
-            lightPos.set(p.getX()+((i&1)!=0?dx:0),p.getY()+1,p.getZ()+((i&2)!=0?dz:0));
+            if(i==3 && blocked==2)break;
+            boolean a=(i&1)!=0,b=(i&2)!=0;
+            lightPos.setWithOffset(p,side);
+            switch(side.getAxis()){
+                case X -> lightPos.move(0,a?dy:0,b?dz:0);
+                case Y -> lightPos.move(a?dx:0,0,b?dz:0);
+                case Z -> lightPos.move(a?dx:0,b?dy:0,0);
+            }
+            if(world.getBlockState(lightPos).isSolidRender(world,lightPos)){blocked++;continue;}
             total+=world.getBrightness(LightLayer.BLOCK,lightPos);
+            sky+=world.getBrightness(LightLayer.SKY,lightPos);
+            n++;
         }
-        return (packed&0xf0000000)|(((total+2)/4)<<24);
+        return (((sky+n/2)/n)<<28)|(((total+n/2)/n)<<24);
     }
     private static int shade(int rgb,float light) {
         return 0xff000000 | (int)((rgb>>16&255)*light)<<16 | (int)((rgb>>8&255)*light)<<8 | (int)((rgb&255)*light);
@@ -163,11 +208,10 @@ final class IsometricMap implements AutoCloseable {
             int k=i*(data.length/4);
             float a=Float.intBitsToFloat(data[k]), b=Float.intBitsToFloat(data[k+1]), d=Float.intBitsToFloat(data[k+2]);
             float ao=1;
-            int vertexLight=lights;
+            int vertexLight=terrain && (shadow || side.getAxis().isHorizontal())?cornerLight(p,side,a,b,d,lights):lights;
             if(shadow) {
                 // Darken the corner of each top face where a raised neighbour meets it.
                 int ox=a<.5f?-1:1, oz=d<.5f?-1:1;
-                vertexLight=cornerLight(p,ox,oz,lights);
                 lightPos.set(p.getX()+ox,y+1,p.getZ());
                 if(world.getBlockState(lightPos).canOcclude()) ao-=.115f;
                 lightPos.set(p.getX(),y+1,p.getZ()+oz);
@@ -188,7 +232,7 @@ final class IsometricMap implements AutoCloseable {
         float height=terrain?state.getFluidState().getHeight(world,p):.89f;
         for(var dir:SIDES) {
             if(dir==Direction.DOWN || (mask & 1<<dir.ordinal())==0) continue;
-            int color=(shade(rgb,sunlight(dir))&0xffffff)|(terrain?lighting(p,dir):0xff000000);
+                int color=(shade(rgb,sunlight(dir))&0xffffff)|(terrain?lighting(p,dir):0xff000000);
             for(int i=0;i<4;i++) {
                 int a=i==1||i==2?1:0, b=i>=2?1:0;
                 float px=dir.getStepX()!=0?(dir==Direction.EAST?1:0):a;
@@ -249,12 +293,36 @@ final class IsometricMap implements AutoCloseable {
         return upload(w);
     }
 
+    private Terrain oldTile(int cx,int cz,int[] pixels) {
+        int[][] ground=new int[20][20];
+        int min=world.getMinBuildHeight(),low=world.getMaxBuildHeight(),high=min,trees=0;
+        for(int i=0;i<20;i++)for(int j=0;j<20;j++){
+            int x=cx*16+i-2,z=cz*16+j-2;
+            boolean local=i>=2 && i<18 && j>=2 && j<18;
+            int[] source=local?pixels:surveyed.get(BlockPos.asLong(x>>4,0,z>>4));
+            if(source==null){ground[i][j]=min;continue;}
+            int code=source[(x&15)*16+(z&15)];
+            int floor=(code&65535)-1025;
+            ground[i][j]=floor;
+            if(local){
+                if((code>>>24)==2)trees++;
+                low=Math.min(low,floor);high=Math.max(high,floor);
+                heights.getPixels().setPixelRGBA(x&511,z&511,code|0x80000000);
+            }
+        }
+        dirty=true;
+        try(var bytes=new ByteBufferBuilder(16384)){
+            return new Terrain(null,relief(bytes,ground,min),List.of(),ground[10][10]+1,
+                    high-low>15?2:trees>88?1:high-low>10?2:0);
+        }
+    }
     private Terrain tile(int cx, int cz) {
         var here=new BlockPos.MutableBlockPos();
         var near=new BlockPos.MutableBlockPos();
         var chunk=world.getChunk(cx,cz);
+        // A render distance change may evict a client chunk without firing Unload.
+        int[] snapshot=new int[256];
         int startX=cx*16, startZ=cz*16, min=world.getMinBuildHeight();
-        int woodland=0,lowGround=world.getMaxBuildHeight(),highGround=min;
         var trees=new ArrayList<Canopy>(4);
         var leaves=new ArrayList<Leaf>();
         // Heightmap#getHeight returns the first air cell via Level, the last block via Chunk.
@@ -277,14 +345,13 @@ final class IsometricMap implements AutoCloseable {
             if(i>=2 && i<18 && j>=2 && j<18) {
                 int h=world.getHeight(Heightmap.Types.MOTION_BLOCKING,x,z);
                 var topState=world.getBlockState(here.set(x,h-1,z));
-                boolean forest=topState.is(BlockTags.LEAVES);
-                if(forest)woodland++;
-                int kind=forest?2:topState.is(Blocks.WATER)?3:topState.is(BlockTags.SAND)?4:
-                    topState.is(BlockTags.DIRT)?1:topState.is(Blocks.SNOW_BLOCK)?5:6;
-                lowGround=Math.min(lowGround,floor);highGround=Math.max(highGround,floor);
+                int kind=topState.is(BlockTags.LEAVES)?2:topState.is(Blocks.WATER)?3:topState.is(BlockTags.SAND)?4:
+                        topState.is(BlockTags.DIRT)?1:topState.is(Blocks.SNOW_BLOCK)?5:6;
+                snapshot[(i-2)*16+j-2]=(kind<<24)|(1025+floor);
                 heights.getPixels().setPixelRGBA(x&511,z&511,(kind<<24)|(Math.clamp(h-floor-1,0,255)<<16)|(1024+h));
             }
         }
+        surveyed.put(BlockPos.asLong(cx,0,cz),snapshot);
         dirty=true;
         try (var bytes=new ByteBufferBuilder(262144)) {
             var w=new BufferBuilder(bytes,VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX_COLOR);
@@ -342,9 +409,7 @@ final class IsometricMap implements AutoCloseable {
                 var mesh=upload(layer);
                 if(mesh.buffer!=null) trees.add(new Canopy(x,z,low,high,mesh));
             }
-            int relief=highGround-lowGround;
-            int symbol=relief>15?2:woodland>88?1:relief>10?2:0;
-            return new Terrain(surface,relief(bytes,ground,min),trees,ground[10][10]+1,symbol);
+            return new Terrain(surface,relief(bytes,ground,min),trees,0,0);
         }
     }
 
@@ -408,14 +473,13 @@ final class IsometricMap implements AutoCloseable {
     // Walk the exact isometric ray in camera order, then clip against the actual shape
     // of each candidate. The preview has no world blocks and cannot intercept the ray.
     BlockPos pick(IsoCamera c, double sx, double sy, boolean fresh) {
-        boolean chart=!fresh && !c.overhead && c.zoom<=2.65;
         double top=world.getMaxBuildHeight()+.5, bottom=world.getMinBuildHeight()-.5;
         var from=new Vec3(c.worldX(sx,sy,top),top,c.worldZ(sx,sy,top));
         var to=new Vec3(c.worldX(sx,sy,bottom),bottom,c.worldZ(sx,sy,bottom));
         BlockHitResult hit=BlockGetter.traverseBlocks(from,to,world,(level,p)->{
             if(!level.getChunkSource().hasChunk(p.getX()>>4,p.getZ()>>4)) return null;
             var state=level.getBlockState(p);
-            if(state.isAir() || (fresh || chart) && state.is(BlockTags.LEAVES)) return null;
+            if(state.isAir() || fresh && state.is(BlockTags.LEAVES)) return null;
             var fluid=state.getFluidState();
             if(state.canBeReplaced() && fluid.isEmpty()) return null;
             var shape=state.getShape(level,p);
@@ -504,22 +568,32 @@ final class IsometricMap implements AutoCloseable {
     private static ResourceLocation art(String file){
         return ResourceLocation.fromNamespaceAndPath("colonyplan","textures/map/"+file+".png");
     }
-    private int edge(int x,int z) {
-        return (tiles.containsKey(BlockPos.asLong(x-1,0,z))?0:1)
-            | (tiles.containsKey(BlockPos.asLong(x+1,0,z))?0:2)
-            | (tiles.containsKey(BlockPos.asLong(x,0,z-1))?0:4)
-            | (tiles.containsKey(BlockPos.asLong(x,0,z+1))?0:8);
+    private boolean connected(int x,int z,boolean old) {
+        var adjacent=tiles.get(BlockPos.asLong(x,0,z));
+        return adjacent!=null && (old || adjacent.ground!=null);
+    }
+    private int edge(int x,int z,boolean old) {
+        return (connected(x-1,z,old)?0:1) | (connected(x+1,z,old)?0:2)
+            | (connected(x,z-1,old)?0:4) | (connected(x,z+1,old)?0:8);
     }
     void render(GuiGraphics g, IsoCamera c, BlockPos anchor, int width, int height,Runnable units) {
         g.blit(PAPER,0,25,width,height-42,0f,0f,1024,768,1024,768);
         g.flush();
-        float atlas=placing || c.overhead || c.zoom>2.65 ? 0f:1f;
+        boolean hasHistory=false;
         int cx=(int)Math.floor(c.x/16), cz=(int)Math.floor(c.z/16);
         int radius=Math.clamp((int)Math.ceil((width+height*1.7)/(32*c.zoom))+2,3,12);
         var visible=new ArrayList<Tile>();
         var keep=new HashSet<Long>();
         for(int x=cx-radius;x<=cx+radius;x++) for(int z=cz-radius;z<=cz+radius;z++) {
-            if(!world.getChunkSource().hasChunk(x,z)) continue;
+            long key=BlockPos.asLong(x,0,z);
+            boolean loaded=world.getChunkSource().hasChunk(x,z);
+            if(!loaded && !surveyed.containsKey(key))continue;
+            if(!loaded)hasHistory=true;
+            var previous=tiles.get(key);
+            if(previous!=null && loaded!=(previous.ground!=null)){
+                tiles.remove(key).close();
+                eraseHeights(x*16,z*16);
+            }
             // Fill missing terrain before refreshing existing meshes. Otherwise slow
             // systems can keep rebuilding the centre without ever reaching the rim.
             int priority=tiles.containsKey(BlockPos.asLong(x,0,z))?1024:0;
@@ -537,9 +611,10 @@ final class IsometricMap implements AutoCloseable {
         for(var t:visible) {
             long key=BlockPos.asLong(t.x,0,t.z);
             var prior=tiles.get(key);
-            if(prior!=null && world.getGameTime()-prior.ground.stamp<100) continue;
+            if(prior!=null && (prior.ground==null || world.getGameTime()-prior.ground.stamp<100)) continue;
             if(prior!=null) prior.close();
-            tiles.put(key,tile(t.x,t.z));
+            if(world.getChunkSource().hasChunk(t.x,t.z))tiles.put(key,tile(t.x,t.z));
+            else tiles.put(key,oldTile(t.x,t.z,surveyed.get(key)));
             if(System.nanoTime()>until) break;
         }
         RenderSystem.enableDepthTest();
@@ -554,13 +629,23 @@ final class IsometricMap implements AutoCloseable {
         try {
             float tint=anchor!=null && ghost!=null ? .78f : 1f;
             RenderSystem.setShaderColor(tint,tint,tint,1);
+            // A depth-independent backing hides holes beneath overhangs without
+            // obscuring the actual models, caves or units drawn in the next pass.
+            terrainShader.safeGetUniform("Tile").set(0f,0f,-1f,0f);
+            for(var t:visible){
+                var land=tiles.get(BlockPos.asLong(t.x,0,t.z));
+                if(land!=null && land.ground!=null)
+                    land.chart.draw(new Matrix4f(base).mul(c.matrix(t.x*16,-1,t.z*16)),terrainShader);
+            }
+            RenderSystem.clear(256,Minecraft.ON_OSX);
             for(var t:visible) {
                 Terrain tile=tiles.get(BlockPos.asLong(t.x,0,t.z));
                 if(tile==null) continue;
                 var model=new Matrix4f(base).mul(c.matrix(t.x*16,0,t.z*16));
-                terrainShader.safeGetUniform("Tile").set((float)((t.x*16)&511),(float)((t.z*16)&511),atlas,(float)edge(t.x,t.z));
-                (atlas>0?tile.chart:tile.ground).draw(model,terrainShader);
-                for(var layer:tile.trees) if(atlas<.85f && !c.overhead && !hide(layer,c,anchor)) layer.mesh.draw(model,terrainShader);
+                boolean old=tile.ground==null;
+                terrainShader.safeGetUniform("Tile").set((float)((t.x*16)&511),(float)((t.z*16)&511),old?1f:0f,(float)edge(t.x,t.z,old));
+                (old?tile.chart:tile.ground).draw(model,terrainShader);
+                for(var layer:tile.trees) if(!c.overhead && !hide(layer,c,anchor)) layer.mesh.draw(model,terrainShader);
             }
             VertexBuffer.unbind();
             RenderSystem.setShaderColor(1,1,1,1);
@@ -596,20 +681,20 @@ final class IsometricMap implements AutoCloseable {
             RenderSystem.disableBlend();
             RenderSystem.clear(256,Minecraft.ON_OSX);
         }
-        if(atlas>.4f) {
+        if(hasHistory) {
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
-            RenderSystem.setShaderColor(1,1,1,(atlas-.4f)*1.6f);
+            RenderSystem.setShaderColor(1,1,1,.92f);
             for(var t:visible) {
                 var land=tiles.get(BlockPos.asLong(t.x,0,t.z));
-                if(land==null || land.symbol==0 || edge(t.x,t.z)!=0)continue;
+                if(land==null || land.symbol==0 || edge(t.x,t.z,true)!=0)continue;
                 long hash=net.minecraft.util.Mth.getSeed(t.x,19,t.z);
                 if((hash&7)>3)continue;
                 int x=t.x*16+8,z=t.z*16+8;
                 int u=(int)c.screenX(x,z),v=(int)c.screenY(x,land.elevation,z);
                 u+=((hash>>4)&7)-3;
                 v+=((hash>>8)&7)-3;
-                int w=(int)(c.zoom*((land.symbol==1?13:21)+((hash>>12)&7))),h=w*5/8;
+                int w=(int)(Math.min(4,c.zoom)*((land.symbol==1?13:21)+((hash>>12)&7))),h=w*5/8;
                 g.blit(land.symbol==1?GROVE:RANGE,u-w/2,v-h*2/3,w,h,0f,0f,256,160,256,160);
             }
             RenderSystem.setShaderColor(1,1,1,1);

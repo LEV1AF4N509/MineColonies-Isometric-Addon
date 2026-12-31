@@ -1,6 +1,6 @@
 # MineColonies Isometric Addon
 
-**[Download the mod · Скачать мод (JAR, 0.8.0)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.0.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
+**[Download the mod · Скачать мод (JAR, 0.8.1)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.1.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
 
 Plan your town and direct its guards from an isometric map. This unofficial **Minecraft Java 1.21.1** addon appears in the mod list as **Colony Plan**. The map follows the day and night cycle while the game keeps running.
 
@@ -9,7 +9,7 @@ Plan your town and direct its guards from an isometric map. This unofficial **Mi
 ## Install
 
 1. Set up **NeoForge** and [MineColonies](https://www.curseforge.com/minecraft/mc-mods/minecolonies) with its dependencies, including [Structurize](https://www.curseforge.com/minecraft/mc-mods/structurize).
-2. Put `colonyplan-0.8.0.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. For multiplayer, install the same version on both sides.
+2. Put `colonyplan-0.8.1.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. For multiplayer, install the same version on both sides.
 3. Press **I** inside your colony or right-click your town hall and choose **Изометрия** in the top left. You need colony membership and hut access. The shortcut centers the camera on your character, who can still take damage. Use **Центр** to return the view to the town hall. The planner currently uses Russian interface text. Camera key bindings have English and Russian labels.
 
 | Tested setup | Version |
@@ -20,15 +20,17 @@ Plan your town and direct its guards from an isometric map. This unofficial **Mi
 | Structurize | 1.0.840 |
 | Rival Colonies | Optional at runtime, tested with and without 0.9.0 |
 
-**Single-player tested.** Dedicated servers have not been verified. Back up your world before trying the mod. Only loaded chunks appear on the map.
+**Single-player tested.** Dedicated servers have not been verified. Back up your world before trying the mod.
 
-## Atlas and guard targets in 0.8.0
+## Map and melee combat in 0.8.1
 
-Open the map with **I** and scroll out to **2.65** or lower. The map turns into a parchment atlas with forests, mountain ranges and coastlines. A dark edge marks the limit of loaded terrain. Zoom in, select a blueprint or start clearing land to return to the detailed view.
+Press **I** to open the map. Loaded chunks stay in 3D at every zoom level. When a chunk unloads, the atlas shows its last known surface as a drawing. Blank parchment marks unexplored terrain. The client keeps up to 8,192 snapshots in memory and clears them when you leave the world.
 
-![Forest Outpost shown on the parchment atlas with building levels and a town hall book-style sidebar](atlas.png)
+![Forest Outpost with loaded terrain in 3D and previously visited land drawn on parchment](atlas.png)
 
-In **Стража**, select a guard and right-click an enemy. The gold target marker now stays visible beyond eight seconds and during combat under a roof. It clears when the target leaves the map.
+Lighting and shadows now account for the weather, nearby blocks and local light sources.
+
+In **Стража**, select a guard and right-click an enemy. Give knights a suitable sword and huscarls an axe. A new attack order cancels the previous route, and armed knights close to striking distance. The target frame follows the enemy model.
 
 ## Building placement in 0.7.1
 
@@ -68,11 +70,13 @@ Open **Строить** to preview a hut and check materials. In survival, carry
 2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. Для сетевой игры нужна одинаковая версия у игроков и на сервере. Проверка проводилась в одиночной игре.
 3. Сделайте резервную копию мира. На территории своей колонии нажмите **I** (латинская клавиша). Можно также нажать ПКМ по ратуше и выбрать **«Изометрия»** слева сверху. Нужно состоять в колонии и иметь право доступа к хижинам. Камера откроется у персонажа. Кнопка **«Центр»** вернёт её к ратуше. Игра не останавливается, персонаж может получить урон.
 
-### Атлас и цели стражи в 0.8.0
+### Карта и ближний бой в 0.8.1
 
-Откройте карту клавишей **I** и отдалите её колёсиком до масштаба **2,65** или меньше. На [пергаментном атласе](atlas.png) видны леса, горные хребты и береговые линии. Тёмная граница отмечает край загруженной местности. Панели и кнопки оформлены в стиле книги ратуши. Чтобы вернуться к подробной карте, приблизьте её, выберите проект или начните расчистку.
+Нажмите **I**, чтобы открыть карту. Загруженные чанки остаются объёмными при любом масштабе. Когда чанк выгружается, [атлас](atlas.png) показывает рисунок его последней известной поверхности. Неизведанные участки остаются пустыми. В памяти хранится до 8 192 снимков. При выходе из мира история очищается.
 
-Во вкладке **«Стража»** выберите бойца и нажмите ПКМ по врагу. Золотая отметка цели сохраняется и через восемь секунд, и во время боя под крышей. Когда противник исчезает с карты, выделение снимается.
+Освещение и тени теперь учитывают погоду, соседние блоки и местные источники света.
+
+Во вкладке **«Стража»** выберите бойца и нажмите ПКМ по врагу. Рыцарю нужен подходящий меч, хускарлу — топор. Новый приказ на атаку отменяет прежний маршрут. Вооружённые рыцари подходят на расстояние удара, а рамка цели следует за моделью противника.
 
 ### Размещение зданий в 0.7.1
 

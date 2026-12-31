@@ -4,11 +4,19 @@ Install **one** JAR in the `mods` folder. Remove the older version before upgrad
 
 Положите в папку `mods` **один** JAR. Перед обновлением уберите старую версию.
 
+## [0.8.1 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.1.jar)
+
+[Loaded terrain stays in 3D](../atlas.png) at every zoom level. The atlas draws previously seen chunks after they unload. This update improves lighting and shadows, fixes melee pursuit and keeps the target frame on the enemy.
+
+[Загруженные чанки остаются объёмными](../atlas.png) при любом масштабе. Атлас показывает ранее виденные чанки после выгрузки. Улучшены освещение и тени. Рыцари с мечом подходят на расстояние удара, рамка цели следует за противником.
+
+SHA-256 · `8ecf91901da8a03a69e2e80a99062e181b5a849bd2e75056602ebc63cfcae93b`
+
 ## [0.8.0 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.0.jar)
 
-Zoom out to 2.65 or lower for the [parchment atlas](../atlas.png). The interface now follows the town hall book. Attack markers stay visible past eight seconds and during fights under cover.
+Zoom out to 2.65 or lower for the [parchment atlas](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/blob/5a0b45367ae68a69002fdd537cf9241966b5483b/atlas.png). The interface now follows the town hall book. Attack markers stay visible past eight seconds and during fights under cover.
 
-При масштабе 2,65 и меньше открывается [атлас на пергаменте](../atlas.png). Интерфейс оформлен в стиле книги ратуши. Отметка цели атаки сохраняется после восьми секунд и в бою под крышей.
+При масштабе 2,65 и меньше открывается [атлас на пергаменте](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/blob/5a0b45367ae68a69002fdd537cf9241966b5483b/atlas.png). Интерфейс оформлен в стиле книги ратуши. Отметка цели атаки сохраняется после восьми секунд и в бою под крышей.
 
 SHA-256 · `1f7f97931a34bab4fda0a6d79956d5721f787f49095ba83444f1e3f961209adb`
 

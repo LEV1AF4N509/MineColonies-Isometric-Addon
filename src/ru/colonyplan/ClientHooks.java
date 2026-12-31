@@ -20,6 +20,7 @@ final class ClientHooks {
         NeoForge.EVENT_BUS.addListener(ClientHooks::shortcut);
         NeoForge.EVENT_BUS.addListener(ClientHooks::render);
         NeoForge.EVENT_BUS.addListener(ClientHooks::click);
+        NeoForge.EVENT_BUS.addListener(IsometricMap::remember);
     }
     private static void shortcut(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
         var mc=Minecraft.getInstance();

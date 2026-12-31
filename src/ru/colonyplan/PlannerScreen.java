@@ -133,6 +133,13 @@ final class PlannerScreen extends Screen {
         int x=(int)Math.round(sx),y=(int)Math.round(sy);
         if(!overMap(x,y)) return;
         boolean close=UnitModels.closeUp(cam);
+        // Only portraits need a displaced pin. A model's selection and hit area
+        // must stay on the interpolated entity even in a tight melee.
+        if(close && tracked) {
+            m.dx=m.dy=0;
+            pins.add(new Pin(enemy,guard,p,entity,Portraits.role(job),hint,x,y,labels,true,sx,sy,x,y));
+            return;
+        }
         int w=labels?48:close?34:24,h=close?50:labels?36:24;
         for(int ring=0;ring<=6;ring++) for(int dy=-ring;dy<=ring;dy++) for(int dx=-ring;dx<=ring;dx++) {
             if(Math.max(Math.abs(dx),Math.abs(dy))!=ring) continue;
@@ -191,6 +198,8 @@ final class PlannerScreen extends Screen {
                 if(pin.guard==guard) {x=pin.baseX;y=pin.baseY;}
                 if(pin.enemy!=null && pin.enemy.id().equals(r.enemy())) {u=pin.baseX;v=pin.baseY;}
             }
+            boolean contact=r.enemy()!=null && Math.hypot(x-u,y-v)<cam.zoom*2.2;
+            if(contact)continue;
             for(var node:r.nodes()) {
                 double nx=px(node),ny=py(node);
                 segment(g,x,y,nx,ny,color,false);
@@ -230,6 +239,7 @@ final class PlannerScreen extends Screen {
                 g.fill(u,v,u+1,v+1,pin.color());
             }
         }
+        var captions=new ArrayList<int[]>();
         for(var pin:pins) {
             int x=pin.x,y=pin.y;
             boolean hover=pin.hit(mx,my) && overMap(mx,my);
@@ -239,7 +249,15 @@ final class PlannerScreen extends Screen {
                 int color=selected?(pin.enemy!=null?0xffffd247:0xffffffff):pin.color();
                 g.fill(x-8,y+15,x+8,y+17,pin.color());
                 if(hover || selected && pin.enemy!=null) g.renderOutline(x-15,y-18,30,36,color);
-                if(pin.labels||hover||selected) Portraits.label(g,pin.role,x,y-8,color);
+                if(pin.labels||hover||selected) {
+                    int half=(int)Math.ceil(font.width(pin.role)*.33)+3;
+                    int cy=y-8;
+                    for(int i=0;i<6 && cy>=45;i++,cy-=9){
+                        boolean free=true;
+                        for(var other:captions)if(Math.abs(other[0]-x)<half+other[2] && Math.abs(other[1]-cy)<9){free=false;break;}
+                        if(free){captions.add(new int[]{x,cy,half});Portraits.label(g,pin.role,x,cy,color);break;}
+                    }
+                }
                 y+=8;
             } else portraits.draw(g,pin.entityId,pin.role,x,y,pin.color(),selected,pin.enemy!=null,pin.labels||hover||selected);
             if(pin.guard!=null && pin.guard.loaded()) {
@@ -311,6 +329,8 @@ final class PlannerScreen extends Screen {
         if(session!=a.session()) return;
         responseTick=ticks;
         if(a.command()) pending=false;
+        if(a.command() && (a.message().startsWith("Атака невозможна") || a.message().equals("Нет доступных стражников")
+                || a.message().equals("Враг больше недоступен")))focusEnemy=null;
         if(!a.message().isEmpty()) say(a.message());
         if(a.command() && plan!=null && a.message().contains("пересекается с другим зданием"))
             siteFailure(a.message()+" Выберите место заново.");
