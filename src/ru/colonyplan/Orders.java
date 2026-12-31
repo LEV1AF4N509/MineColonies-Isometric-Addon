@@ -46,8 +46,6 @@ final class Orders {
         int leg;
         BlockPos waypoint;
         UUID ward;
-        Camps.Mission mission;
-        UUID soldier;
         String escort="";
         BlockPos destination(BlockPos center) {return waypoint==null?center:waypoint;}
 
@@ -95,7 +93,7 @@ final class Orders {
         }
 
         void finish(EntityCitizen guard) {
-            if(mission!=null)mission.leave(soldier);
+
             if(detach!=null) detach.run();
             if(guard!=null && requested!=null && guard.getNavigation().getPathResult()==requested
                     && !guard.getNavigation().isDone()) guard.getNavigation().stop();
@@ -212,10 +210,6 @@ final class Orders {
 
     static Map<UUID,LivingEntity> attackers(IColony c) {
         var result=raiders(c);
-        if(c.getWorld() instanceof ServerLevel w){
-            var m=Camps.get(w).active.get(c.getID());
-            if(m!=null && !m.back)for(var mob:m.foes(w))if(result.size()<256)result.put(mob.getUUID(),mob);
-        }
         if(c.getWorld() instanceof ServerLevel level && result.size()<256) {
             var box=new AABB(c.getCenter()).inflate(RANGE);
             var mobs=level.getEntitiesOfClass(Mob.class,box,mob->hostile(c,level,mob));
@@ -250,7 +244,7 @@ final class Orders {
     }
     static EntityCitizen guard(IColony c,int id) {
         var citizen=c.getCitizenManager().getCivilian(id);
-        if(citizen==null || citizen.getColony()!=c || citizen.getJob()==null || !citizen.getJob().isGuard()) return null;
+        if(Camps.away(c,id) || citizen==null || citizen.getColony()!=c || citizen.getJob()==null || !citizen.getJob().isGuard()) return null;
         return citizen.getEntity().orElse(null) instanceof EntityCitizen g && g.getCitizenData()==citizen &&
                 g.level()==c.getWorld() && g.isAlive() ? g:null;
     }
@@ -366,12 +360,18 @@ final class Orders {
         return (ward!=null?"Сопровождение • "+ward.getCitizenData().getName():enemy==null?"Сбор  "+pos.getX()+" "+pos.getY()+" "+pos.getZ()+" • патруль 60 с":"Атака  "+enemy.getName().getString())
                 +"   •   "+count+" / "+q.guards().size()+(unarmed>0?" • Без оружия: "+unarmed:"");
     }
-    static boolean equipped(EntityCitizen g) {
+    static int weaponSlot(EntityCitizen g) {
         var d=g.getCitizenData();
-        if(!(d.getJob().getWorkerAI() instanceof EntityAIMelee))return true;
-        var type=d.getJob() instanceof JobHuscarl?ModEquipmentTypes.axe.get():ModEquipmentTypes.sword.get();
-        return d.getWorkBuilding()!=null && InventoryUtils.getFirstSlotOfItemHandlerContainingEquipment(
-                g.getInventoryCitizen(),type,0,d.getWorkBuilding().getMaxEquipmentLevel())>=0;
+        if(d.getWorkBuilding()==null)return -1;
+        int max=d.getWorkBuilding().getMaxEquipmentLevel();
+        boolean melee=d.getJob().getWorkerAI() instanceof EntityAIMelee;
+        var type=!melee?ModEquipmentTypes.bow.get():d.getJob() instanceof JobHuscarl?ModEquipmentTypes.axe.get():ModEquipmentTypes.sword.get();
+        int slot=InventoryUtils.getFirstSlotOfItemHandlerContainingEquipment(g.getInventoryCitizen(),type,0,max);
+        if(slot<0&&!melee)slot=InventoryUtils.getFirstSlotOfItemHandlerContainingEquipment(g.getInventoryCitizen(),ModEquipmentTypes.crossbow.get(),0,max);
+        return slot;
+    }
+    static boolean equipped(EntityCitizen g) {
+        return !(g.getCitizenData().getJob().getWorkerAI() instanceof EntityAIMelee)||weaponSlot(g)>=0;
     }
     private static boolean canAttack(EntityCitizen g, LivingEntity target) {
         return !g.isAlliedTo(target) && !target.isAlliedTo(g) && g.canAttack(target);
@@ -417,44 +417,15 @@ final class Orders {
         }
         if(g.blockPosition().closerThan(pos,MAX_MARCH) && g.level().isLoaded(pos)) order.movement.toward(g,pos,target!=null);
     }
-    static void deploy(EntityCitizen g,Camps.Mission m){
-        var move=new Movement();
-        move.mission=m;move.soldier=g.getUUID();move.waypoint=m.camp;
-        var order=new Order(m.colony,g.getCitizenData().getId(),m.leader,g.blockPosition(),null,Long.MAX_VALUE,move);
-        var prev=active.put(g.getUUID(),order);
-        if(prev!=null){prev.movement.finish(g);release(g,prev);}
-        g.getNavigation().stop();move.deferPatrol(g);
-    }
-    private static boolean march(ServerLevel w,ServerPlayer p,Order o,EntityCitizen g){
-        var m=o.movement.mission;
-        var here=g.blockPosition();
-        if(m.back && (here.closerThan(o.pos,4) || w.getGameTime()>m.until)){
-            if(here.closerThan(o.pos,4))m.arrive(p,g);
-            o.movement.finish(g);return true;
-        }
-        w.getChunkSource().addRegionTicket(Camps.MARCH,new net.minecraft.world.level.ChunkPos(here),3,m.camp.asLong());
-        var goal=m.back?o.pos:m.camp;
-        LivingEntity enemy=null;
-        if(!m.back && here.closerThan(goal,36)){
-            enemy=m.foes(w).stream().filter(t->canAttack(g,t))
-                    .min(Comparator.comparingDouble(t->t.distanceToSqr(g))).orElse(null);
-            if(enemy!=null)m.defenders.add(enemy.getUUID());
-        }
-        if(enemy!=null){
-            o.movement.waypoint=enemy.blockPosition();direct(g,o,enemy,false);
-        }else{
-            if(!m.back && w.isLoaded(goal)){
-                var safe=Camps.stand(w,goal);
-                if(safe!=null)goal=safe;
-            }
-            o.movement.waypoint=goal;
-            if(!arrived(g,goal))o.movement.toward(g,goal,false);
-        }
-        return false;
+    static void detach(EntityCitizen g){
+        var old=active.remove(g.getUUID());
+        if(old!=null){old.movement.finish(g);release(g,old);}
+        g.getNavigation().stop();
+        g.getThreatTable().removeCurrentTarget();
     }
     static void tick(LevelTickEvent.Post e) {
         if(active.isEmpty() || !(e.getLevel() instanceof ServerLevel level) || level.getGameTime()%10!=0) return;
-        for(var m:List.copyOf(Camps.get(level).active.values()))m.advance(level);
+
         Map<IColony,Map<UUID,LivingEntity>> targets=new IdentityHashMap<>();
         active.entrySet().removeIf(entry->{
             var o=entry.getValue();
@@ -476,7 +447,7 @@ final class Orders {
                 release(g,o);
                 return true;
             }
-            if(o.movement.mission!=null)return march(level,p,o,g);
+
             if(o.movement.ward!=null){
                 var ward=resident(level,c,o.movement.ward);
                 if(ward==null){o.movement.finish(g);return true;}

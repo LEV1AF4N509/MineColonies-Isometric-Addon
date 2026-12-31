@@ -711,13 +711,7 @@ final class PlannerScreen extends Screen {
         anchor=anchor.offset(0,dy,0);confirm=false;
         fitSite();
     }
-    void guardPanel(GuiGraphics g,int x,int w) {
-        text(g,(data.raid()?"Рейд":"Стража")+"  /  "+group.size()+" из "+data.guards().size(),x,34,data.raid()?RED:GOLD,w);
-        text(g,!group.isEmpty()?"ПКМ • сбор, бой, охрана":"Shift + ЛКМ или рамка",x,48,MUTED,w);
-        int top=64;
-        if(!group.isEmpty()) {
-            int last=group.stream().reduce((a,b)->b).orElseThrow();
-            var guard=data.guards().stream().filter(a->a.id()==last).findFirst().orElseThrow();
+    void card(GuiGraphics g,int x,int top,int w,Survey.Guard guard){
             String job=Portraits.role(guard.job());
             portraits.draw(g,guard.entityId(),job,x+11,top+10,MINT,true,false,false);
             text(g,guard.name(),x+26,top,MINT,w-26);
@@ -726,12 +720,25 @@ final class PlannerScreen extends Screen {
                 text(g,"HP "+(int)Math.ceil(guard.health())+" / "+(int)guard.maxHealth()+"    Броня "+guard.armor(),x,top+26,TEXT,w);
                 g.fill(x,top+38,x+w,top+41,PANEL);
                 g.fill(x,top+38,x+(int)(w*Math.clamp(guard.health()/Math.max(1,guard.maxHealth()),0f,1f)),top+41,MINT);
-                text(g,"В руке  "+tr(guard.weapon()),x,top+47,TEXT,w);
+                text(g,"Оружие  "+tr(guard.weapon()),x,top+47,TEXT,w);
             } else text(g,"Вне зоны видимости",x,top+30,MUTED,w);
-            text(g,"Сила "+guard.strength()+"   Ловкость "+guard.agility(),x,top+60,TEXT,w);
-            var route=guard.route();
-            text(g,route!=null && !route.escort().isEmpty()?"Охрана • "+route.escort():"Выносливость "+guard.stamina(),x,top+72,TEXT,w);
-            top+=88;
+            text(g,"Сила "+guard.strength()+"   Проворство "+guard.agility(),x,top+60,TEXT,w);
+            text(g,"Выносливость "+guard.stamina()+"   Мощь "+guard.power(),x,top+72,TEXT,w);
+            text(g,"Ловкость "+guard.dexterity()+"   Атлетика "+guard.athletics(),x,top+84,TEXT,w);
+            text(g,"Побег при поражении • "+Camps.escape(guard.dexterity(),guard.athletics())+"%",x,top+96,GOLD,w);
+    }
+    void guardPanel(GuiGraphics g,int x,int w) {
+        text(g,(data.raid()?"Рейд":"Стража")+"  /  "+group.size()+" из "+data.guards().size(),x,34,data.raid()?RED:GOLD,w);
+        text(g,!group.isEmpty()?"ПКМ • сбор, бой, охрана":"Shift + ЛКМ или рамка",x,48,MUTED,w);
+        int top=64;
+        if(!group.isEmpty()) {
+            int last=group.stream().reduce((a,b)->b).orElseThrow();
+            var guard=data.guards().stream().filter(a->a.id()==last).findFirst().orElseThrow();
+            card(g,x,top,w,guard);
+            top+=116;
+            if(guard.route()!=null && !guard.route().escort().isEmpty()){
+                text(g,"Охрана • "+guard.route().escort(),x,top,TEXT,w);top+=14;
+            }
         }
         if(data.guards().isEmpty()) text(g,"В колонии нет стражи",x,top,MUTED,w);
         list(g,top,data.guards().size(),18);

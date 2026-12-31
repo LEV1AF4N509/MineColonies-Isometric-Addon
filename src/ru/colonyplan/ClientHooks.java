@@ -17,10 +17,15 @@ final class ClientHooks {
         bus.addListener(IsometricMap::register);
         bus.addListener(UnitOutline::register);
         NeoForge.EVENT_BUS.addListener(ClientHooks::interact);
+        NeoForge.EVENT_BUS.addListener(ClientHooks::hideExpedition);
         NeoForge.EVENT_BUS.addListener(ClientHooks::shortcut);
         NeoForge.EVENT_BUS.addListener(ClientHooks::render);
         NeoForge.EVENT_BUS.addListener(ClientHooks::click);
         NeoForge.EVENT_BUS.addListener(IsometricMap::remember);
+    }
+    private static void hideExpedition(net.neoforged.neoforge.client.event.RenderLivingEvent.Pre<?,?> event){
+        if(event.getEntity() instanceof com.minecolonies.core.entity.citizen.EntityCitizen g &&
+                Camps.HIDDEN.equals(g.getEntityData().get(g.DATA_RENDER_METADATA)))event.setCanceled(true);
     }
     private static void shortcut(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
         var mc=Minecraft.getInstance();

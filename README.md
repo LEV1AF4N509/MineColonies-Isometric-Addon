@@ -1,6 +1,6 @@
 # MineColonies Isometric Addon
 
-**[Download the mod · Скачать мод (JAR, 0.8.7)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.7.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
+**[Download the mod · Скачать мод (JAR, 0.8.8)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.8.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
 
 Plan your town and direct its guards from an isometric map. This unofficial **Minecraft Java 1.21.1** addon appears in the mod list as **Colony Plan**. The map follows the day and night cycle while the game keeps running.
 
@@ -9,7 +9,7 @@ Plan your town and direct its guards from an isometric map. This unofficial **Mi
 ## Install
 
 1. Set up **NeoForge** and [MineColonies](https://www.curseforge.com/minecraft/mc-mods/minecolonies) with its dependencies, including [Structurize](https://www.curseforge.com/minecraft/mc-mods/structurize).
-2. Put `colonyplan-0.8.7.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. **Multiplayer requires 0.8.7 on the client and server (protocol 11).**
+2. Put `colonyplan-0.8.8.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. **Multiplayer requires 0.8.8 on the client and server (protocol 12).**
 3. Press **I** inside your colony or right-click your town hall and choose **Изометрия** in the top left. You need colony membership and hut access. The shortcut centers the camera on your character, who can still take damage. Use **Центр** to return the view to the town hall. The planner currently uses Russian interface text. Camera key bindings have English and Russian labels.
 
 | Tested setup | Version |
@@ -22,21 +22,35 @@ Plan your town and direct its guards from an isometric map. This unofficial **Mi
 
 **Single-player tested.** Dedicated servers have not been verified. Back up your world before trying the mod.
 
-## Colony territory and expeditions in 0.8.7
+## Colony territory and expeditions in 0.8.8
 
 Press **I** and zoom out. The 3D map follows your MineColonies claims, with the illustrated atlas beyond the border. Distant chunks fill in gradually without changing Minecraft’s render distance. For claimed land outside the client view, the server sends a lit surface snapshot up to 32 blocks deep, excluding container contents. Distant terrain can take about 30 seconds to refresh.
 
-### Send guards to a barbarian camp
+### One-day expeditions
 
-1. Open **Зачистка** (**Лагеря** on narrow screens) and choose a small or large camp. The list includes standard MineColonies camps within 512 blocks of the colony center once the server has loaded their starting chunk with the addon installed.
-2. Select up to 16 available armed guards or use a squad selected in **Стража**. Click **Отправить**. You need permission to rally guards. Each colony can run one expedition at a time. Expeditions are disabled on Peaceful.
-3. **Отозвать отряд** recalls the squad. A recall before victory earns no reward.
+**Guards can die permanently if the expedition fails.** While away, they disappear from the map and cannot defend the colony. Keep enough guards at home.
 
-![Dispatching a guard to a large camp on the test grounds](v087-dispatch.png)
+1. Open **Зачистка** (**Лагеря** on narrow screens). Choose a small or large barbarian camp. Standard MineColonies camps within 512 blocks of the colony center appear once the server loads their starting chunk with the addon installed.
+2. Click a name to inspect the [guard’s weapon and skills](v088-guard-card.png). Use **+** and **−** to select 1–16 available armed guards. You can also start with a group selected in **Стража**.
+3. Click **Отправить отряд**, review the squad’s victory chance and each guard’s escape chance, then click **Подтвердить поход**. Only one expedition can run per colony. You need permission to rally guards. Expeditions are disabled on Peaceful.
 
-If no defenders are present, a small camp can send out two barbarians and a large camp four. The squad must kill at least one defender and finish the fight. Cleared camps stay cleared and local camp spawners stop producing barbarians. The first survivor to return to the departure point earns the commander **one wheat per expedition**. If the inventory is full, the wheat drops beside the guard.
+| Squad and odds | Time remaining and recall |
+| --- | --- |
+| ![Guard stats and individual escape chances](v088-stats.png) | ![Two guards away for one game day](v088-away.png) |
 
-**Experimental feature.** Stay online in the same dimension. Logging out or restarting the server interrupts the mission. The assault and return each have a ten-minute time limit. MineColonies navigation can struggle with locked gates and unreachable enemies. Both camp sizes were tested on a prepared site with camp templates and a strengthened knight.
+An expedition lasts **24,000 game ticks**. Skipping the night counts toward the day. Pausing the world stops the timer. The expedition is saved with the world and resumes after restart. Before time runs out, **Отозвать без добычи** brings the squad back without casualties or loot.
+
+#### Odds and outcomes
+
+The server rolls the outcome at dispatch. The percentages below use the guards’ stats at that point.
+
+- **Guard power** = (10 + Strength + Agility + Stamina + 2 × armor) × current HP / maximum HP, rounded to the nearest integer with a minimum of 1 for an eligible armed guard.
+- **Victory chance (%)** = 100 × total squad power / (total squad power + camp difficulty), rounded to a whole percent and limited to 1–98%. Difficulty is 65 for a small camp and 155 for a large camp.
+- **Escape chance on defeat (%)** = 25 + 2 × (Dexterity + Athletics), capped at 95%. Each guard rolls separately. A failed escape kills that guard.
+
+On [victory](v088-won.png), all guards return to the town hall. The commander receives **one wheat per expedition**. If the inventory is full, the wheat drops at the commander’s feet. A cleared camp stays cleared and its spawners stop producing barbarians. On [defeat](v088-loss.png), only escapees return and there is no loot. The report lists survivors and casualties by name.
+
+**Test conditions.** In copies of a single-player world, the tests used accelerated time and forced outcomes to check rewards and losses. A separate test covered restarting with an active mission and recalling the squad. These tests did not measure win rates.
 
 ## Preview building upgrades in 0.8.6
 
@@ -119,22 +133,38 @@ Open **Строить** to preview a hut and check materials. In survival, carry
 ## Установка
 
 1. Установите NeoForge для Minecraft 1.21.1, MineColonies и его зависимости, включая Structurize. Проверенные версии указаны выше. Rival Colonies для игры не обязателен.
-2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. **Для сетевой игры обновите клиент и сервер до 0.8.7 (протокол 11).** Проверка проводилась в одиночной игре.
+2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. **Для сетевой игры обновите клиент и сервер до 0.8.8 (протокол 12).** Проверка проводилась в одиночной игре.
 3. Сделайте резервную копию мира. На территории своей колонии нажмите **I** (латинская клавиша). Можно также нажать ПКМ по ратуше и выбрать **«Изометрия»** слева сверху. Нужно состоять в колонии и иметь право доступа к хижинам. Камера откроется у персонажа. Кнопка **«Центр»** вернёт её к ратуше. Игра не останавливается, персонаж может получить урон.
 
-### Территория колонии и походы в 0.8.7
+### Территория колонии и походы в 0.8.8
 
 Нажмите **I** и отдалите камеру. [Объёмная карта](v087-territory.png) сохраняет детализацию в границах колонии по данным MineColonies. За границей виден атлас. Дальние участки появляются постепенно. Сервер передаёт освещённый снимок поверхности глубиной до 32 блоков без содержимого контейнеров. Обновление занимает около 30 секунд. Дальность прорисовки Minecraft не меняется.
 
-#### Как отправить отряд
+#### Поход на одни игровые сутки
 
-1. На вкладке **«Зачистка»** (на узком экране **«Лагеря»**) выберите [малый или большой лагерь](v087-dispatch.png). В список попадают стандартные лагеря варваров MineColonies в пределах 512 блоков от центра колонии, если сервер загружал их стартовый чанк с установленным дополнением.
-2. Выберите до 16 доступных вооружённых стражников и нажмите **«Отправить»**. Можно заранее выделить отряд во вкладке **«Стража»**. Нужно право на сбор стражи. Одновременно доступен один поход на колонию. На мирной сложности походы отключены.
-3. Кнопка **«Отозвать отряд»** возвращает бойцов. При отзыве до победы награды нет.
+**При поражении стражники могут погибнуть навсегда.** На время похода бойцы исчезают с карты и не защищают колонию. Оставьте часть стражи дома.
 
-Если защитников рядом нет, из малого лагеря могут выйти два варвара, из большого — четыре. Стражники должны убить хотя бы одного защитника и завершить бой. Статус зачищенного лагеря сохраняется, местные спавнеры перестают выпускать варваров. Когда первый выживший стражник вернётся к месту отправления, командир получит **одну пшеницу за поход**. Если инвентарь полон, она выпадет рядом со стражником.
+1. Откройте **«Зачистка»** (на узком экране **«Лагеря»**) и выберите малый или большой лагерь варваров. В список попадают стандартные лагеря MineColonies в пределах 512 блоков от центра колонии, если сервер загружал их стартовый чанк с установленным дополнением.
+2. Нажмите на имя бойца. [Карточка стражника](v088-guard-card.png) показывает оружие из инвентаря и характеристики. Кнопками **+** и **−** выберите от 1 до 16 доступных вооружённых бойцов. Можно заранее выделить группу во вкладке **«Стража»**.
+3. Нажмите **«Отправить отряд»**, проверьте [шанс победы и шансы побега](v088-stats.png), затем нажмите **«Подтвердить поход»**. Нужно право на сбор стражи. Одновременно доступен один поход на колонию. На мирной сложности походы отключены.
 
-**Походы экспериментальные.** Оставайтесь в игре и в том же измерении. Выход командира и перезапуск сервера прерывают поход. На штурм и возвращение отведено по десять минут игрового времени. Запертые ворота и недоступные противники могут помешать отряду. Оба размера лагеря проверяли на тестовой площадке с шаблонами лагерей и усиленным рыцарем.
+Поход длится **24 000 игровых тиков** с учётом пропуска ночи. Пока мир на паузе, время не идёт. Поход сохраняется вместе с миром и продолжается после перезапуска. До истечения срока кнопка [«Отозвать без добычи»](v088-away.png) вернёт всех без потерь и награды.
+
+#### Как рассчитываются шансы
+
+Сервер определяет исход при отправке отряда.
+
+- **Мощь бойца** = (10 + сила + проворство + выносливость + 2 × броня) × текущее здоровье / максимальное здоровье. Результат округляется до ближайшего целого, минимум 1 для допущенного к походу бойца.
+- **Шанс победы (%)** = 100 × мощь отряда / (мощь отряда + сложность лагеря). Мощь отряда равна сумме мощи всех бойцов. Сложность малого лагеря — 65, большого — 155. Результат округляется до целого процента в пределах 1–98 %.
+- **Шанс побега при поражении (%)** = 25 + 2 × (ловкость + атлетика), максимум 95 %. Побег рассчитывается отдельно для каждого бойца. При неудаче боец погибает.
+
+При **победе** все возвращаются к ратуше. Командир получает **одну пшеницу за поход**. Если инвентарь полон, она выпадет рядом с командиром. Лагерь остаётся зачищенным, местные спавнеры перестают выпускать варваров. При **поражении** возвращаются только сбежавшие бойцы, добычи нет.
+
+| Победа | Поражение |
+| --- | --- |
+| ![Оба стражника вернулись с одной пшеницей](v088-won.png) | ![Один боец сбежал, второй погиб](v088-loss.png) |
+
+**Условия проверки.** В копиях одиночного мира время ускоряли, а исходы задавали принудительно, чтобы проверить награду и потери. Отдельно проверили перезапуск с активным походом и отзыв отряда. Частоту побед в этих тестах не измеряли.
 
 ### Улучшение зданий в 0.8.6
 

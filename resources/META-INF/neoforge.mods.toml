@@ -4,7 +4,7 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="colonyplan"
-version="0.8.7"
+version="0.8.8"
 displayName="Colony Plan"
 description="Изометрический обзор, строительство и наблюдение за стражей из ратуши."
 
@@ -27,6 +27,3 @@ type="required"
 versionRange="[1.0.840,1.1)"
 ordering="AFTER"
 side="BOTH"
-
-
-

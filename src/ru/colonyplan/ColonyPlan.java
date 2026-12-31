@@ -27,7 +27,10 @@ public final class ColonyPlan {
         bus.addListener(ColonyPlan::network);
         NeoForge.EVENT_BUS.addListener(Camps::load);
         NeoForge.EVENT_BUS.addListener(Camps::spawn);
-        NeoForge.EVENT_BUS.addListener(Camps::death);
+        NeoForge.EVENT_BUS.addListener(Camps::tick);
+        NeoForge.EVENT_BUS.addListener(Camps::freeze);
+        NeoForge.EVENT_BUS.addListener(Camps::protect);
+        NeoForge.EVENT_BUS.addListener(Camps::untarget);
         NeoForge.EVENT_BUS.addListener(Orders::tick);
         NeoForge.EVENT_BUS.addListener(Orders::stop);
         NeoForge.EVENT_BUS.addListener(Clearing::tick);
@@ -90,7 +93,7 @@ public final class ColonyPlan {
     }
 
     private static void network(RegisterPayloadHandlersEvent e) {
-        var registrar = e.registrar("11").executesOn(HandlerThread.MAIN);
+        var registrar = e.registrar("12").executesOn(HandlerThread.MAIN);
         registrar.playToClient(ColonyTerrain.Patch.ID,ColonyTerrain.Patch.CODEC,(a,ctx)->ClientHooks.land(a));
         registrar.playToServer(Request.ID, Request.CODEC, ColonyPlan::handle);
         registrar.playToClient(Response.ID, Response.CODEC, (a, ctx) -> ClientHooks.receive(a));

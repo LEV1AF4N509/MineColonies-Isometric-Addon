@@ -27,7 +27,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
 
     /** id is the stable colony citizen ID, not the transient Minecraft entity ID. */
     public record Guard(int id, BlockPos pos, String name, String job, float health, float maxHealth,
-                        int armor, String weapon, int strength, int agility, int stamina, boolean loaded,int entityId,Route route) {}
+                        int armor, String weapon, int strength, int agility, int stamina, boolean loaded,int entityId,int power,int dexterity,int athletics,Route route) {}
 
     record Route(BlockPos goal,java.util.UUID enemy,boolean ordered,List<BlockPos> nodes,String escort) {
         static final int LIMIT=32;
@@ -97,7 +97,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
         var residents=new ArrayList<Resident>();
         for (var citizen : colony.getCitizenManager().getCitizens()) {
             var job = citizen.getJob();
-            if (citizen.getColony() != colony)continue;
+            if (citizen.getColony() != colony || Camps.away(colony,citizen.getId()))continue;
             var entity = citizen.getEntity().orElse(null);
             if (entity != null && (!entity.isAlive() || entity.level() != colony.getWorld()
                     || entity.getCitizenData() != citizen)) continue;
@@ -112,12 +112,15 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
             var pos = live ? entity.blockPosition() : citizen.getLastPosition();
             if (pos == null || (!live && pos.equals(BlockPos.ZERO))) continue;
             var skills = citizen.getCitizenSkillHandler();
-            var weapon = live && !entity.getMainHandItem().isEmpty() ? entity.getMainHandItem().getDescriptionId() : "";
+            int slot=entity instanceof com.minecolonies.core.entity.citizen.EntityCitizen fighter?Orders.weaponSlot(fighter):-1;
+            var weapon=slot>=0?entity.getInventoryCitizen().getStackInSlot(slot).getDescriptionId():"";
             guards.add(new Guard(citizen.getId(), pos, label(citizen.getName(), NAME),
                     key(job.getJobRegistryEntry().getTranslationKey(), NAME),
                     live ? entity.getHealth() : 0, live ? entity.getMaxHealth() : 0,
                     live ? entity.getArmorValue() : 0, key(weapon, WEAPON), skills.getLevel(Skill.Strength),
                     skills.getLevel(Skill.Agility), skills.getLevel(Skill.Stamina), live,live?entity.getId():-1,
+                    slot>=0 && entity instanceof com.minecolonies.core.entity.citizen.EntityCitizen fighter?Camps.power(fighter):0,
+                    skills.getLevel(Skill.Dexterity),skills.getLevel(Skill.Athletics),
                     entity instanceof com.minecolonies.core.entity.citizen.EntityCitizen g?Orders.route(g):null));
         }
         guards.sort(Comparator.comparingInt(Guard::id));
@@ -140,7 +143,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
                 var citizen=entity.getCitizenData();
                 if(!entity.isAlive() || citizen==null || citizen.getJob()==null || !citizen.getJob().isGuard()) continue;
                 var other=citizen.getColony();
-                if(other==null || other==colony || !colony.isCoordInColony(level,entity.blockPosition())) continue;
+                if(other==null || Camps.away(other,citizen.getId()) || other==colony || !colony.isCoordInColony(level,entity.blockPosition())) continue;
                 if(!known.computeIfAbsent(other.getID(),id->allied(colony,other))) continue;
                 allies.add(new Ally(entity.getId(),entity.blockPosition(),label(citizen.getName(),NAME),
                     key(citizen.getJob().getJobRegistryEntry().getTranslationKey(),NAME),label(other.getName(),NAME),entity.getHealth()));
@@ -209,7 +212,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
             out.writeVarInt(g.stamina);
             out.writeBoolean(g.loaded);
             out.writeVarInt(g.entityId);
-            Route.write(out,g.route);
+            out.writeVarInt(g.power);out.writeVarInt(g.dexterity);out.writeVarInt(g.athletics);Route.write(out,g.route);
         }
         out.writeVarInt(enemies.size());
         for(var enemy:enemies) {
@@ -230,7 +233,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
         out.writeVarInt(camps.size());
         for(var camp:camps){
             out.writeBlockPos(camp.center());out.writeBoolean(camp.large());out.writeBoolean(camp.cleared());
-            out.writeUtf(camp.status(),96);out.writeVarInt(camp.count());
+            out.writeUtf(camp.status(),96);out.writeVarInt(camp.count());out.writeUtf(camp.info(),2048);
         }
     }
 
@@ -253,7 +256,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
         for (int i = count(in, GUARDS); i > 0; i--) {
             guards.add(new Guard(in.readVarInt(), in.readBlockPos(), in.readUtf(NAME), in.readUtf(NAME),
                     in.readFloat(), in.readFloat(), in.readVarInt(), in.readUtf(WEAPON),
-                    in.readVarInt(), in.readVarInt(), in.readVarInt(), in.readBoolean(),in.readVarInt(),Route.read(in)));
+                    in.readVarInt(), in.readVarInt(), in.readVarInt(), in.readBoolean(),in.readVarInt(),in.readVarInt(),in.readVarInt(),in.readVarInt(),Route.read(in)));
         }
         var enemies=new ArrayList<Enemy>();
         for(int i=count(in,256);i>0;i--) enemies.add(new Enemy(in.readUUID(),in.readBlockPos(),in.readUtf(NAME),in.readFloat(),in.readVarInt(),in.readUtf(NAME)));
@@ -264,7 +267,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
         var claims=new HashSet<Long>();
         for(int i=count(in,65536);i>0;i--)claims.add(in.readLong());
         var camps=new ArrayList<Camps.View>();
-        for(int i=count(in,64);i>0;i--)camps.add(new Camps.View(in.readBlockPos(),in.readBoolean(),in.readBoolean(),in.readUtf(96),in.readVarInt()));
+        for(int i=count(in,64);i>0;i--)camps.add(new Camps.View(in.readBlockPos(),in.readBoolean(),in.readBoolean(),in.readUtf(96),in.readVarInt(),in.readUtf(2048)));
         return new Survey(name, raid, List.copyOf(buildings), List.copyOf(guards),List.copyOf(enemies),List.copyOf(allies),List.copyOf(residents),claims,camps);
     }
 }

@@ -4,6 +4,14 @@ Install **one** JAR in the `mods` folder. Remove the older version before upgrad
 
 Положите в папку `mods` **один** JAR. Перед обновлением уберите старую версию.
 
+## [0.8.8 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.8.jar)
+
+[Expeditions](../v088-stats.png) last one game day and survive restarts. Guards can die on defeat. Recall the squad before time runs out to bring everyone back without loot. Update the client and server to 0.8.8 (protocol 12).
+
+[Поход](../v088-away.png) длится игровые сутки и сохраняется при перезапуске. **При поражении бойцы могут погибнуть.** До окончания похода отряд можно отозвать без потерь и добычи. Обновите клиент и сервер до 0.8.8 (протокол 12).
+
+SHA-256 · `5e11c6ce0a30c27d8451279de4173885ddc0b401a00ad640a4afba5ca59a890e`
+
 ## [0.8.7 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.7.jar)
 
 [The 3D map follows colony borders](../v087-territory.png). Send up to 16 guards on an experimental [camp expedition](../v087-dispatch.png). A successful return earns one wheat per expedition. Update the client and server to 0.8.7 (protocol 11).

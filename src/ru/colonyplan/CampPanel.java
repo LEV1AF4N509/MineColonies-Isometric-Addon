@@ -32,7 +32,7 @@ final class CampPanel {
         }
     }
     void select(Camps.View c){
-        chosen=c.center();s.scroll=0;s.center(chosen);s.cam.zoom=5;
+        confirming=inspect=-1;report=false;chosen=c.center();s.scroll=0;s.center(chosen);s.cam.zoom=5;
     }
     boolean click(double x,double y){
         for(var c:s.data.camps())if(Math.abs(s.px(c.center())-x)<=10 && Math.abs(s.py(c.center())-y)<=11){
@@ -40,10 +40,12 @@ final class CampPanel {
         }
         return false;
     }
-    void send(boolean recall){
+    private int confirming=-1,inspect=-1;
+    private boolean report;
+    void send(boolean recall,int odds){
         s.pending=true;
         PacketDistributor.sendToServer(new ColonyPlan.Request(s.session,s.hall,recall?ColonyPlan.RECALL:ColonyPlan.SORTIE,
-                chosen,"","",0,List.copyOf(s.group),null));
+                chosen,"","",odds,List.copyOf(s.group),null));
     }
     void side(GuiGraphics g,int x,int w){
         var camps=s.data.camps();
@@ -63,33 +65,78 @@ final class CampPanel {
                 var h=new PlannerScreen.Hit(x,y,w,30,()->select(c));s.hits.add(h);
                 g.fill(x,y,x+w,y+30,h.has(s.mx,s.my)?ACTIVE:BG);
                 icon(g,c,x+13,y+15);s.text(g,label(c),x+27,y+4,TEXT,w-30);
-                s.text(g,c==active?c.status():c.cleared()?"Зачищен":s.coords(c.center()),x+27,y+17,c.cleared()?MINT:GOLD,w-30);
+                s.text(g,c==active?c.status():c.cleared()?"Зачищен":!c.info().isEmpty()?c.info().split("\\n")[0]:s.coords(c.center()),x+27,y+17,c.cleared()?MINT:GOLD,w-30);
             }
             return;
         }
         s.button(g,x,30,w,"<  Все лагеря",false,()->{chosen=null;s.scroll=0;s.center(s.hall);});
         icon(g,camp,x+12,63);
         s.text(g,label(camp),x+27,52,GOLD,w-27);
-        s.text(g,s.coords(chosen),x+27,65,TEXT,w-27);
-        s.text(g,"Добыча • пшеница ×1",x,83,MINT,w);
+        boolean previous=active==null&&!camp.cleared()&&!camp.info().isEmpty();
+        if(!previous)s.text(g,s.coords(chosen),x+27,65,TEXT,w-27);
         if(camp==active){
-            s.text(g,camp.status(),x,101,GOLD,w);
-            s.text(g,"В отряде • "+camp.count(),x,116,TEXT,w);
-            s.button(g,x,134,w,"Отозвать отряд",false,s.pending||camp.status().startsWith("Возврат")?null:()->send(true));
-            return;
+            confirming=inspect=-1;
+            s.text(g,camp.status(),x,84,GOLD,w);
+            s.button(g,x,100,w,"Отозвать без добычи",false,s.pending?null:()->send(true,0));
+            s.text(g,"В походе • "+camp.count()+"   /   Побег",x,123,TEXT,w);
+            lines(g,camp.info(),138);return;
         }
         if(camp.cleared() || active!=null){
-            s.text(g,camp.cleared()?"Лагерь зачищен":"Отряд уже в походе",x,106,GOLD,w);
-            return;
+            s.text(g,camp.cleared()?"Лагерь зачищен":"Отряд уже в походе",x,88,GOLD,w);
+            lines(g,camp.info(),107);return;
         }
-        s.button(g,x,98,w,"Отправить • "+s.group.size()+" / 16",!s.group.isEmpty(),s.group.isEmpty()||s.pending||s.group.size()>16?null:()->send(false));
-        s.text(g,"Выберите стражников",x,122,TEXT,w);
-        s.list(g,137,s.data.guards().size(),18);
+        if(previous){
+            s.button(g,x+27,62,w-27,report?"К отряду":"Итог прошлого похода",false,()->{report=!report;s.scroll=0;});
+            if(report){lines(g,camp.info(),88);return;}
+        }
+        var guards=s.data.guards();
+        int strength=0;
+        for(var a:guards)if(s.group.contains(a.id()))strength+=a.power();
+        int odds=Camps.chance(strength,camp.large());
+        if(confirming!=odds)confirming=-1;
+        s.text(g,"Сутки • Пшеница ×1",x,83,GOLD,w);
+        s.text(g,"Победа "+odds+"%   Отряд "+s.group.size()+"/16",x,96,odds>50?MINT:TEXT,w);
+        s.text(g,"При провале возможна гибель",x,109,RED,w);
+        boolean ready=!s.pending && odds>0 && s.group.size()<=16 && guards.stream().noneMatch(a->s.group.contains(a.id())&&a.power()==0);
+        s.button(g,x,122,w,confirming<0?"Отправить отряд":"Подтвердить поход",confirming>=0,!ready?null:()->{
+            if(confirming<0)confirming=odds;
+            else{confirming=-1;send(false,odds);}
+        });
+        var focus=guards.stream().filter(a->a.id()==inspect).findFirst().orElse(null);
+        int y=146;
+        if(focus!=null){
+            if(s.height<339){
+                g.fill(x,48,x+w,s.height-4,BG);
+                s.hits.removeIf(h->h.y()>=48);
+                s.card(g,x,54,w,focus);
+                s.button(g,x,165,w,"К отряду",false,()->inspect=-1);
+                return;
+            }
+            s.card(g,x,y,w,focus);y+=110;
+            s.button(g,x,y,w,"Скрыть характеристики",false,()->inspect=-1);y+=21;
+        }
+        s.text(g,"Состав отряда     /     Побег",x,y,TEXT,w);y+=13;
+        s.list(g,y,guards.size(),19);
         for(int i=s.scroll;i<Math.min(s.scroll+s.rows,s.total);i++){
-            var a=s.data.guards().get(i);
-            s.row(g,137+18*(i-s.scroll),a.name(),a.loaded()?(int)Math.ceil(a.health())+" HP":"—",s.group.contains(a.id()),()->{
-                if(!s.group.remove(a.id()) && a.loaded() && s.group.size()<16)s.group.add(a.id());
-            });
+            var a=guards.get(i);int top=y+19*(i-s.scroll);
+            boolean selected=s.group.contains(a.id());
+            String value=!a.loaded()?"Далеко":a.power()==0?"Без оружия":Camps.escape(a.dexterity(),a.athletics())+"%";
+            s.button(g,x,top,18,selected?"−":"+",selected,selected||a.power()>0&&s.group.size()<16?()->{
+                confirming=-1;
+                if(!s.group.remove(a.id()))s.group.add(a.id());
+            }:null);
+            var h=new Hit(x+20,top,w-20,17,()->inspect=inspect==a.id()?-1:a.id());s.hits.add(h);
+            g.fill(x+20,top,x+w,top+17,h.has(s.mx,s.my)||inspect==a.id()?ACTIVE:BG);
+            int right=a.power()==0?64:30;
+            s.text(g,a.name(),x+23,top+5,selected?MINT:TEXT,w-25-right);
+            s.text(g,value,x+w-right,top+5,GOLD,right);
         }
+    }
+    void lines(GuiGraphics g,String info,int y){
+        if(info.isEmpty())return;
+        String[] parts=info.split("\\n");
+        s.list(g,y,parts.length,14);
+        for(int i=s.scroll;i<Math.min(s.scroll+s.rows,s.total);i++)
+            s.text(g,parts[i],s.rail+8,y+(i-s.scroll)*14,parts[i].startsWith("−")?RED:parts[i].startsWith("+")?MINT:TEXT,s.width-s.rail-16);
     }
 }
