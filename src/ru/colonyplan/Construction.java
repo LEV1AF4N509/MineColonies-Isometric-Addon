@@ -9,14 +9,12 @@ import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.permissions.Action;
 import com.minecolonies.api.items.component.ColonyId;
 import com.minecolonies.api.items.component.HutBlockData;
-import com.minecolonies.api.tileentities.AbstractTileEntityColonyBuilding;
 import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.core.blocks.huts.BlockHutTownHall;
 import com.minecolonies.core.placementhandlers.main.SurvivalHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.neoforged.neoforge.items.wrapper.InvWrapper;
 
@@ -132,16 +130,28 @@ final class Construction {
             }
         }
         if (fresh) {
-            var box = AABB.encapsulatingFullBlocks(min, max);
             for (var other : colony.getServerBuildingManager().getBuildings().values()) {
-                if (!world.isLoaded(other.getPosition())
-                        || !(world.getBlockEntity(other.getPosition()) instanceof AbstractTileEntityColonyBuilding)) continue;
-                var corners = other.getCorners();
-                if (box.intersects(AABB.encapsulatingFullBlocks(corners.getA(), corners.getB())))
+                net.minecraft.util.Tuple<BlockPos,BlockPos> corners;
+                try {
+                    corners=other.getCorners();
+                } catch(NullPointerException unavailable) {
+                    // MineColonies can try to derive missing corners from an unloaded hut.
+                    return "Не удалось проверить границы здания. Загрузите участок у "+other.getPosition().toShortString();
+                }
+                if(corners==null) return "Не удалось проверить границы здания.";
+                var lo=BlockPos.min(corners.getA(),corners.getB());
+                var hi=BlockPos.max(corners.getA(),corners.getB());
+                if(intersects(min,max,lo,hi) || intersects(min,max,other.getPosition(),other.getPosition()))
                     return "Проект пересекается с другим зданием.";
             }
         }
         return null;
+    }
+
+    // Both endpoints are occupied blocks. Changing height must not bypass a reserved plot.
+    static boolean intersects(BlockPos min,BlockPos max,BlockPos lo,BlockPos hi) {
+        return min.getX()<=hi.getX() && max.getX()>=lo.getX()
+            && min.getZ()<=hi.getZ() && max.getZ()>=lo.getZ();
     }
 
     static String upgrade(ServerPlayer player, IColony colony, BlockPos pos) {

@@ -4,6 +4,14 @@ Install **one** JAR in the `mods` folder. Remove the older version before upgrad
 
 Положите в папку `mods` **один** JAR. Перед обновлением уберите старую версию.
 
+## [0.7.1 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.7.1.jar)
+
+New blueprints move up to 32 blocks at the same height to avoid other buildings. If no site fits, the planner asks you to choose another spot. The server checks footprints across all heights. Both Shire warehouses now work on open water.
+
+При пересечении зданий макет сдвигается на расстояние до 32 блоков без изменения высоты. Если места нет, планировщик предложит выбрать другой участок. Сервер проверяет пересечения по X и Z независимо от высоты. Исправлена установка обоих складов Shire на открытой воде.
+
+SHA-256 · `4de2c67e201cb73af88090c4523c9135a870dfc9a2816cf5720bf2ccab5bf863`
+
 ## [0.7.0 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.7.0.jar)
 
 Guard patrols and top-down terrain clearing with builder tools. Update both client and server.
@@ -18,7 +26,7 @@ Press **I** inside your colony to open the map. This version adds a collapsible 
 
 Нажмите **I** в своей колонии, чтобы открыть карту. Панель можно свернуть, здания отсортировать по уровню. Хижины из инвентаря показываются первыми. У бойцов появилась обводка, стражники реже пересчитывают маршрут.
 
-[Installation · Установка](../README.md) · [Source · Исходники](../src/)
+[Installation and source · Инструкция и исходники](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/c9e279203357c1ff07ac4bba7f4437f382293009)
 
 SHA-256 · `f432b6b65ebc26739c21e952f799b113852326bd929399879a31b04aeeeead86`
 

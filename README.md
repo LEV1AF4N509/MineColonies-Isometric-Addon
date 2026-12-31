@@ -1,6 +1,6 @@
 # MineColonies Isometric Addon
 
-**[Download the mod · Скачать мод (JAR, 0.7.0)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.7.0.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
+**[Download the mod · Скачать мод (JAR, 0.7.1)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.7.1.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
 
 Plan your town and direct its guards from an isometric map. This unofficial **Minecraft Java 1.21.1** addon appears in the mod list as **Colony Plan**. The map follows the day and night cycle while the game keeps running.
 
@@ -9,7 +9,7 @@ Plan your town and direct its guards from an isometric map. This unofficial **Mi
 ## Install
 
 1. Set up **NeoForge** and [MineColonies](https://www.curseforge.com/minecraft/mc-mods/minecolonies) with its dependencies, including [Structurize](https://www.curseforge.com/minecraft/mc-mods/structurize).
-2. Put `colonyplan-0.7.0.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. For multiplayer, install the same version on both sides.
+2. Put `colonyplan-0.7.1.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. For multiplayer, install the same version on both sides.
 3. Press **I** inside your colony or right-click your town hall and choose **Изометрия** in the top left. You need colony membership and hut access. The shortcut centers the camera on your character, who can still take damage. Use **Центр** to return the view to the town hall. The planner currently uses Russian interface text. Camera key bindings have English and Russian labels.
 
 | Tested setup | Version |
@@ -21,6 +21,12 @@ Plan your town and direct its guards from an isometric map. This unofficial **Mi
 | Rival Colonies | Optional at runtime, tested with and without 0.9.0 |
 
 **Single-player tested.** Dedicated servers have not been verified. Back up your world before trying the mod. Only loaded chunks appear on the map.
+
+## Building placement in 0.7.1
+
+If a new blueprint overlaps a building, the planner moves it to the nearest available site within 32 blocks at the same height. Check the new position before confirming. If no site fits, click **Выбрать другое место** to try again.
+
+The server rejects overlapping footprints even at different heights and keeps the hut block in your inventory. Both Shire warehouse designs can now be placed on open water.
 
 ## Patrols and clearing in 0.7.0
 
@@ -53,6 +59,12 @@ Open **Строить** to preview a hut and check materials. In survival, carry
 1. Установите NeoForge для Minecraft 1.21.1, MineColonies и его зависимости, включая Structurize. Проверенные версии указаны выше. Rival Colonies для игры не обязателен.
 2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. Для сетевой игры нужна одинаковая версия у игроков и на сервере. Проверка проводилась в одиночной игре.
 3. Сделайте резервную копию мира. На территории своей колонии нажмите **I** (латинская клавиша). Можно также нажать ПКМ по ратуше и выбрать **«Изометрия»** слева сверху. Нужно состоять в колонии и иметь право доступа к хижинам. Камера откроется у персонажа. Кнопка **«Центр»** вернёт её к ратуше. Игра не останавливается, персонаж может получить урон.
+
+### Размещение зданий в 0.7.1
+
+Если макет нового здания пересекается с другой постройкой, планировщик сдвинет его на ближайший подходящий участок в радиусе 32 блоков на той же высоте. Проверьте новое положение перед подтверждением. Если места нет, в окне ошибки нажмите **«Выбрать другое место»**.
+
+Сервер проверяет границы зданий по X и Z даже при разной высоте. Если участки пересекаются, блок хижины останется в инвентаре. Оба варианта склада Shire теперь можно ставить на открытой воде.
 
 ### Патрули и расчистка в 0.7.0
 
@@ -87,4 +99,4 @@ Open **Строить** to preview a hut and check materials. In survival, carry
 
 [Build from source](BUILD.md) · [Report a bug](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/issues)
 
-[Downloads and SHA-256 checksums · Обе версии и контрольные суммы](downloads/README.md)
+[Downloads and SHA-256 checksums · Все версии и контрольные суммы](downloads/README.md)

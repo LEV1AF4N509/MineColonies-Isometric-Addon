@@ -40,6 +40,33 @@ final class PlannerScreen extends Screen {
     int level, rotation, mx, my, startX, startY;
     BlockPos anchor;
     int lift;
+    String siteError="";
+    void siteFailure(String reason) {
+        siteError=reason; confirm=false;placed=false;held.clear();hits.clear();noticeUntil=0;
+    }
+    void fitSite() {
+        if(!placed||plan==null||preview==null||pending)return;
+        checked=null;checkSite();
+        if(conflicts.overlaps().isEmpty())return;
+        confirm=false;
+        var free=Conflicts.nearest(minecraft.level,preview,anchor,data,hall);
+        if(free==null) {
+            siteFailure("В радиусе "+Conflicts.RANGE+" блоков на этой высоте нет свободного участка. Выберите другое место.");
+            return;
+        }
+        anchor=free;checkSite();
+        say("Макет сдвинут за границу здания • "+coords(anchor));
+        if(!overMap(px(anchor),py(anchor)))center(anchor);
+    }
+    boolean waterSurface;
+    int placementLift(int offset) {
+        return waterSurface ? Math.max(0,offset) : offset;
+    }
+    void pickSurface(BlockPos surface) {
+        // Some blueprints put the hut below grade. Keep it dry on open water.
+        waterSurface=minecraft.level.getBlockState(surface.below()).is(net.minecraft.world.level.block.Blocks.WATER);
+        anchor=surface.above(placementLift(lift));
+    }
     BlockPos checked;
     Conflicts conflicts=Conflicts.NONE;
     boolean highlight=true;
@@ -281,6 +308,8 @@ final class PlannerScreen extends Screen {
         responseTick=ticks;
         if(a.command()) pending=false;
         if(!a.message().isEmpty()) say(a.message());
+        if(a.command() && plan!=null && a.message().contains("пересекается с другим зданием"))
+            siteFailure(a.message()+" Выберите место заново.");
         if(a.survey()==null) {
             if(!a.command()) {
                 minecraft.player.displayClientMessage(Component.literal(a.message()),false);
@@ -290,6 +319,7 @@ final class PlannerScreen extends Screen {
         }
         if(locateHall) {hall=a.hall();locateHall=false;}
         boolean first=data==null;
+        boolean recheck=placed && plan!=null && data!=null && !data.buildings().equals(a.survey().buildings());
         data=a.survey();
         if(clearing.status.isEmpty()!=a.clearing().isEmpty() && cam.overhead) {
             confirm=false;clearing.start=null;clearing.dragging=false;
@@ -307,6 +337,7 @@ final class PlannerScreen extends Screen {
             else if(b.level()!=selected.level() || !b.path().equals(selected.path())) select(b);
             else selected=b;
         } else if(a.command() && plan!=null && placed && find(anchor)!=null) select(find(anchor));
+        if(recheck && !a.command() && !pending)fitSite();
     }
     void clearPreview() {
         serial++; preview=null; materials=null; loading=confirm=false; showModel=true;
@@ -314,6 +345,7 @@ final class PlannerScreen extends Screen {
         map.preview(null);
     }
     void reset(int mode) {
+        siteError="";
         cam.overhead=false;clearing.dragging=false;
         clearPreview();
         tab=mode; selected=null; plan=null; anchor=null; group.clear();
@@ -358,6 +390,7 @@ final class PlannerScreen extends Screen {
         reset(CATALOG); plan=p; level=1; rotation=0;lift=0;
         anchor=map.pick(cam,cam.midX,cam.midY,true);
         if(anchor==null) anchor=hall;
+        pickSurface(anchor);
         loadModel();
     }
     void loadModel() {
@@ -372,15 +405,18 @@ final class PlannerScreen extends Screen {
             if(error!=null) {say("Схема недоступна для этого уровня"); LogUtils.getLogger().warn("Preview",error);return;}
             preview=p;
             if(plan!=null) {
-                anchor=anchor.above(p.lift()-lift);
+                anchor=anchor.above(placementLift(p.lift())-placementLift(lift));
                 lift=p.lift();
             }
             map.preview(p);
+            fitSite();
         });
     }
     void order() {
-        if(pending || !confirm || preview==null) return;
+        if(pending || !confirm || preview==null || !siteError.isEmpty()) return;
+        checked=null;
         checkSite();
+        if(!conflicts.overlaps().isEmpty()){fitSite();return;}
         if(blocked()) {confirm=false;return;}
         if(plan!=null && (!placed || level!=1)) return;
         if(selected!=null && (selected.ordered() || level!=selected.level()+1)) return;
@@ -549,6 +585,7 @@ final class PlannerScreen extends Screen {
     }
     void moveY(int dy) {
         anchor=anchor.offset(0,dy,0);confirm=false;
+        fitSite();
     }
     void guardPanel(GuiGraphics g,int x,int w) {
         text(g,(data.raid()?"Рейд":"Стража")+"  /  "+group.size()+" из "+data.guards().size(),x,34,data.raid()?RED:GOLD,w);
@@ -642,9 +679,18 @@ final class PlannerScreen extends Screen {
             g.fill(5,y-5,rail-5,height-20,0xf0122532);
             g.drawWordWrap(font,Component.literal(notice),12,y,rail-24,GOLD);
         }
-        if(!tip.isBlank()) g.renderTooltip(font,Component.literal(tip),mx,my);
+        if(!siteError.isEmpty()) {
+            hits.clear();
+            int w=Math.min(260,width-20),x=(width-w)/2,y=height/2-47;
+            g.fill(0,0,width,height,0x99000000);
+            g.fill(x,y,x+w,y+94,BG);g.renderOutline(x,y,w,94,RED);
+            g.drawCenteredString(font,"Нет места для здания",width/2,y+10,RED);
+            g.drawWordWrap(font,Component.literal(siteError),x+12,y+27,w-24,TEXT);
+            button(g,x+12,y+68,w-24,"Выбрать другое место",true,()->siteError="");
+        } else if(!tip.isBlank()) g.renderTooltip(font,Component.literal(tip),mx,my);
     }
     @Override public boolean mouseScrolled(double x,double y,double dx,double dy) {
+        if(!siteError.isEmpty())return true;
         if(x<rail) cam.scale(x,y,Math.pow(1.16,dy));
         else scroll=Math.clamp(scroll-(int)Math.signum(dy)*2,0,Math.max(0,total-rows));
         return true;
@@ -664,6 +710,10 @@ final class PlannerScreen extends Screen {
         PacketDistributor.sendToServer(new Request(session,hall,enemy==null?MOVE:ATTACK,pos,"","",0,List.copyOf(group),focusEnemy));
     }
     @Override public boolean mouseClicked(double x,double y,int button) {
+        if(!siteError.isEmpty()){
+            if(button==0 && Math.abs(x-width/2.0)<Math.min(260,width-20)/2-12 && y>=height/2+21 && y<height/2+38)siteError="";
+            return true;
+        }
         if(button==1) {
             rightClick=overMap(x,y) && tab==GUARDS && !group.isEmpty() && data!=null;
             pressX=x;pressY=y;
@@ -683,7 +733,7 @@ final class PlannerScreen extends Screen {
         BlockPos p=map.pick(cam,Math.floor(x)+.5,Math.floor(y)+.5,plan!=null);
         if(plan!=null) {
             if(p==null) say("Местность ещё не загружена");
-            else {anchor=p.above(lift);placed=true;confirm=false;materials=null;scroll=0;}
+            else if(!pending){pickSurface(p);placed=true;confirm=false;materials=null;scroll=0;fitSite();}
             return true;
         }
         for(var b:data.buildings()) if(Math.abs(px(b.pos())-x)<=7 && Math.abs(py(b.pos())-y)<=7) {
@@ -734,6 +784,7 @@ final class PlannerScreen extends Screen {
         }
     }
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy) {
+        if(!siteError.isEmpty())return true;
         mouseMoved(x,y);
         return selecting || !held.isEmpty();
     }
@@ -762,13 +813,14 @@ final class PlannerScreen extends Screen {
         return true;
     }
     @Override public boolean keyPressed(int key,int scan,int mods) {
+        if(!siteError.isEmpty()){if(key==256 || key==257)siteError="";return true;}
         if(key!=256 && cameraPress(InputConstants.getKey(key,scan),mx,my)) return true;
         if(plan!=null && materials==null && key>=262 && key<=265) {
             int dx=key==262?1:key==263?-1:0, dz=key==264?1:key==265?-1:0;
             for(int i=0;i<cam.quadrant();i++) { int old=dx;dx=dz;dz=-old; }
             BlockPos moved=anchor.offset(dx,0,dz);
             if(minecraft.level.getChunkSource().hasChunk(moved.getX()>>4,moved.getZ()>>4)) {
-                anchor=moved; placed=true;confirm=false;
+                anchor=moved; placed=true;confirm=false;fitSite();
             }
             return true;
         }
