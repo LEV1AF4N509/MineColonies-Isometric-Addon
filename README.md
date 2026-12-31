@@ -1,15 +1,15 @@
 # MineColonies Isometric Addon
 
-**[Download the mod · Скачать мод (JAR, 0.8.5)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.5.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
+**[Download the mod · Скачать мод (JAR, 0.8.6)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.6.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
 
 Plan your town and direct its guards from an isometric map. This unofficial **Minecraft Java 1.21.1** addon appears in the mod list as **Colony Plan**. The map follows the day and night cycle while the game keeps running.
 
-![Nord colony overview showing building icons, levels and citizen professions](v085-map.png)
+![Green arrows mark upgrade candidates on the Nord map and building list](v086-upgrades.png)
 
 ## Install
 
 1. Set up **NeoForge** and [MineColonies](https://www.curseforge.com/minecraft/mc-mods/minecolonies) with its dependencies, including [Structurize](https://www.curseforge.com/minecraft/mc-mods/structurize).
-2. Put `colonyplan-0.8.5.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. **Multiplayer requires 0.8.5 on the client and server (protocol 9).**
+2. Put `colonyplan-0.8.6.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. **Multiplayer requires 0.8.6 on the client and server (protocol 10).**
 3. Press **I** inside your colony or right-click your town hall and choose **Изометрия** in the top left. You need colony membership and hut access. The shortcut centers the camera on your character, who can still take damage. Use **Центр** to return the view to the town hall. The planner currently uses Russian interface text. Camera key bindings have English and Russian labels.
 
 | Tested setup | Version |
@@ -21,6 +21,18 @@ Plan your town and direct its guards from an isometric map. This unofficial **Mi
 | Rival Colonies | Optional at runtime, tested with and without 0.9.0 |
 
 **Single-player tested.** Dedicated servers have not been verified. Back up your world before trying the mod.
+
+## Preview building upgrades in 0.8.6
+
+1. Open **Здания → Улучшить**. Green arrows mark upgrade candidates in the list and on the map. Click **Порядок** to sort by level or **Улучшить** again to show all buildings.
+2. Select a row to fit the next-level blueprint on screen. **Скрыть макет** hides it for comparison. **К улучшениям** restores the camera, filter and list page.
+3. Previewing a building does not place an order. To request an upgrade, click **Улучшить до ур. …** and then **Подтвердить**.
+
+The filter checks existing orders, level limits, access, research, parent buildings, builder levels and distance, and whether the next blueprint exists. Blueprint availability can take up to 10 seconds to refresh. The server checks the blueprint and plot boundaries on confirmation. MineColonies decides whether to accept the order.
+
+| Next-level preview | Building catalog |
+| --- | --- |
+| ![Level 2 builder’s hut preview](v086-next.png) | ![Shire building catalog with icons and inventory counts](v086-catalog.png) |
 
 ## Citizens and building icons in 0.8.5
 
@@ -95,8 +107,18 @@ Open **Строить** to preview a hut and check materials. In survival, carry
 ## Установка
 
 1. Установите NeoForge для Minecraft 1.21.1, MineColonies и его зависимости, включая Structurize. Проверенные версии указаны выше. Rival Colonies для игры не обязателен.
-2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. **Для сетевой игры обновите клиент и сервер до 0.8.5 (протокол 9).** Проверка проводилась в одиночной игре.
+2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. **Для сетевой игры обновите клиент и сервер до 0.8.6 (протокол 10).** Проверка проводилась в одиночной игре.
 3. Сделайте резервную копию мира. На территории своей колонии нажмите **I** (латинская клавиша). Можно также нажать ПКМ по ратуше и выбрать **«Изометрия»** слева сверху. Нужно состоять в колонии и иметь право доступа к хижинам. Камера откроется у персонажа. Кнопка **«Центр»** вернёт её к ратуше. Игра не останавливается, персонаж может получить урон.
+
+### Улучшение зданий в 0.8.6
+
+1. Откройте **«Здания → Улучшить»**. Зелёные стрелки отмечают [подходящие здания в списке и на карте](v086-upgrades.png). Нажмите **«Порядок»** для сортировки по уровню. Повторное нажатие **«Улучшить»** вернёт полный список.
+2. Выберите строку. Камера подстроится под [макет следующего уровня](v086-next.png). Нажмите **«Скрыть макет»**, чтобы сравнить его с текущей постройкой. **«К улучшениям»** вернёт камеру, фильтр и страницу списка.
+3. Просмотр макета не создаёт заказ. Чтобы отправить его, нажмите **«Улучшить до ур. …»**, затем **«Подтвердить»**.
+
+Фильтр учитывает текущие заказы, предел уровня, права доступа, исследования, уровень родительского здания, уровень и расположение хижин строителей, наличие схемы. Сведения о наличии схемы обновляются с задержкой до 10 секунд. При подтверждении сервер проверяет схему и границы участка. Решение о приёме заказа принимает MineColonies.
+
+Значки зданий теперь есть и в [каталоге строительства](v086-catalog.png).
 
 ### Жители и значки зданий в 0.8.5
 

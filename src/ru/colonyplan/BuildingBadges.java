@@ -94,6 +94,30 @@ final class BuildingBadges {
             default->Items.OAK_DOOR;
         };
     }
+    static void icon(GuiGraphics g,String type,int x,int y,int edge,boolean hover){
+        g.fill(x-9,y-9,x+9,y+9,0xff301910);
+        g.fillGradient(x-7,y-7,x+7,y+7,hover?0xff965839:0xff673a29,0xff311d17);
+        g.renderOutline(x-8,y-8,16,16,edge);
+        int k=glyph(type);
+        if(k>=0){
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            g.blit(ART,x-6,y-6,k*12f,0f,12,12,144,12);
+            RenderSystem.disableBlend();
+        }else{
+            g.pose().pushPose();g.pose().translate(x-6,y-6,0);g.pose().scale(.75f,.75f,1);
+            g.renderItem(item(type).getDefaultInstance(),0,0);
+            g.pose().popPose();
+        }
+    }
+    static void arrow(GuiGraphics g,int x,int y){
+        for(int i=-4;i<=4;i++){
+            int top=y+Math.abs(i);
+            g.fill(x+i,top-1,x+i+1,top+4,0xff174626);
+            g.fill(x+i,top,x+i+1,top+2,0xff84ef62);
+            g.fill(x+i,top+2,x+i+1,top+3,0xff42a548);
+        }
+    }
     void draw(PlannerScreen s,GuiGraphics g){
         var font=Minecraft.getInstance().font;
         for(var mark:visible){
@@ -109,20 +133,8 @@ final class BuildingBadges {
             boolean hover=mark.hit(s.mx,s.my)&&s.overMap(s.mx,s.my);
             if(hover)s.tip=PlannerScreen.tr(b.name())+"  /  ур. "+b.level();
             int edge=hover?0xffffffff:b.ordered()?0xff8dffbb:0xffe6b66e;
-            g.fill(x-9,y-9,x+9,y+9,0xff301910);
-            g.fillGradient(x-7,y-7,x+7,y+7,hover?0xff965839:0xff673a29,0xff311d17);
-            g.renderOutline(x-8,y-8,16,16,edge);
-            int k=glyph(b.type());
-            if(k>=0){
-                RenderSystem.enableBlend();
-                RenderSystem.defaultBlendFunc();
-                g.blit(ART,x-6,y-6,k*12f,0f,12,12,144,12);
-                RenderSystem.disableBlend();
-            }else{
-                g.pose().pushPose();g.pose().translate(x-6,y-6,0);g.pose().scale(.75f,.75f,1);
-                g.renderItem(item(b.type()).getDefaultInstance(),0,0);
-                g.pose().popPose();
-            }
+            icon(g,b.type(),x,y,edge,hover);
+            if(s.upgrades && b.upgradeable())arrow(g,x-7,y-12);
             var str=Integer.toString(b.level());
             int w=(int)Math.ceil(font.width(str)*.75)+4;
             g.fill(x+3,y+2,x+3+w,y+12,0xff321c14);

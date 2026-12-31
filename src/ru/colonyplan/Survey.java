@@ -23,7 +23,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
     private static final int BUILDINGS = 1024, GUARDS = 256, NAME = 96, PACK = 96, PATH = 256, WEAPON = 128;
 
     public record Building(BlockPos pos, BlockPos min, BlockPos max, String name, int level, int maxLevel,
-                           String pack, String path, RotationMirror rotation, boolean ordered,String type) {}
+                           String pack, String path, RotationMirror rotation, boolean ordered,String type,boolean upgradeable) {}
 
     /** id is the stable colony citizen ID, not the transient Minecraft entity ID. */
     public record Guard(int id, BlockPos pos, String name, String job, float health, float maxHealth,
@@ -62,11 +62,14 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
         return s == null || s.length() > max ? "" : s;
     }
 
-    public static Survey capture(IColony colony) {
+    public static Survey capture(IColony colony,net.minecraft.server.level.ServerPlayer player) {
         var orders = new HashSet<BlockPos>();
         for (var order : colony.getWorkManager().getWorkOrders().values()) orders.add(order.getLocation());
 
         var buildings = new ArrayList<Building>();
+        var builders=colony.getServerBuildingManager().getBuildings().values().stream()
+                .filter(b->b instanceof com.minecolonies.core.colony.buildings.workerbuildings.BuildingBuilder
+                        && !b.getAllAssignedCitizen().isEmpty()).toList();
         for (var b : colony.getServerBuildingManager().getBuildings().values()) {
             if (buildings.size() >= BUILDINGS) break;
             if (b.getColony() != colony) continue;
@@ -81,10 +84,12 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
                 a = corners.getA();
                 z = corners.getB();
             }
+            boolean ordered=orders.contains(pos);
             buildings.add(new Building(pos, BlockPos.min(a, z), BlockPos.max(a, z),
                     label(b.getBuildingDisplayName(), NAME), b.getBuildingLevel(), b.getMaxBuildingLevel(),
                     key(b.getStructurePack(), PACK), key(b.getBlueprintPath(), PATH), b.getRotationMirror(),
-                    orders.contains(b.getPosition()),b.getBuildingType()==null?"":key(b.getBuildingType().getRegistryName().getPath(),NAME)));
+                    ordered,b.getBuildingType()==null?"":key(b.getBuildingType().getRegistryName().getPath(),NAME),
+                    !ordered && Construction.upgradeCandidate(player,colony,b,builders)));
         }
         buildings.sort(Comparator.comparing(Building::pos));
 
@@ -187,6 +192,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
             out.writeEnum(b.rotation);
             out.writeBoolean(b.ordered);
             out.writeUtf(b.type,NAME);
+            out.writeBoolean(b.upgradeable);
         }
         out.writeVarInt(guards.size());
         for (Guard g : guards) {
@@ -235,7 +241,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
         for (int i = count(in, BUILDINGS); i > 0; i--) {
             buildings.add(new Building(in.readBlockPos(), in.readBlockPos(), in.readBlockPos(), in.readUtf(NAME),
                     in.readVarInt(), in.readVarInt(), in.readUtf(PACK), in.readUtf(PATH),
-                    in.readEnum(RotationMirror.class), in.readBoolean(),in.readUtf(NAME)));
+                    in.readEnum(RotationMirror.class), in.readBoolean(),in.readUtf(NAME),in.readBoolean()));
         }
         var guards = new ArrayList<Guard>();
         for (int i = count(in, GUARDS); i > 0; i--) {

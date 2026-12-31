@@ -154,6 +154,44 @@ final class Construction {
             && min.getZ()<=hi.getZ() && max.getZ()>=lo.getZ();
     }
 
+    private record Availability(long checked,boolean present){}
+    private static final java.util.Map<java.nio.file.Path,Availability> availability=new java.util.LinkedHashMap<>(){
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<java.nio.file.Path,Availability> e){return size()>2048;}
+    };
+    private static boolean nextBlueprint(String pack,String path,int level){
+        var file=StructurePacks.getStructurePack(pack).getPath().resolve(BlueprintIndex.atLevel(path,level));
+        long now=System.nanoTime();
+        var entry=availability.get(file);
+        if(entry==null || now-entry.checked>10_000_000_000L){
+            entry=new Availability(now,java.nio.file.Files.isRegularFile(file));
+            availability.put(file,entry);
+        }
+        return entry.present;
+    }
+
+    // Read-only checks for the list. Never create a work order while polling the map.
+    static boolean upgradeCandidate(ServerPlayer player,IColony colony,IBuilding b,java.util.List<IBuilding> builders) {
+        int level=b.getBuildingLevel();
+        if(level<1 || level>=b.getMaxBuildingLevel() || b.isDeconstructed() || b.isPendingConstruction()
+                || b.getBuildingType()==null || checkTarget(player,colony,b.getPosition())!=null)return false;
+        var path=b.getBlueprintPath();
+        var pack=b.getStructurePack();
+        if(path==null || pack==null || !validPath(path.replace('\\','/')) || !StructurePacks.hasPack(pack)
+                || StructurePacks.getStructurePack(pack).isDisabled())return false;
+        var research=colony.getResearchManager();
+        var id=research.getResearchEffectIdFrom(b.getBuildingType().getBuildingBlock());
+        if(com.minecolonies.api.MinecoloniesAPIProxy.getInstance().getGlobalResearchTree().hasResearchEffect(id)
+                && research.getResearchEffects().getEffectStrength(id)<=level)return false;
+        var parent=colony.getServerBuildingManager().getBuilding(b.getParent());
+        if(parent!=null && parent.getBuildingLevel()<=level && parent.getBuildingLevel()<parent.getMaxBuildingLevel())return false;
+        boolean capable=b.canBeBuiltByBuilder(level+1),near=false;
+        for(var hut:builders){
+            capable|=hut.getBuildingLevel()>level;
+            near|=hut.getPosition().distSqr(b.getPosition())<=10000;
+        }
+        return capable && near && nextBlueprint(pack,path,level+1);
+    }
+
     static String upgrade(ServerPlayer player, IColony colony, BlockPos pos) {
         String error = checkTarget(player, colony, pos);
         if (error != null) return error;

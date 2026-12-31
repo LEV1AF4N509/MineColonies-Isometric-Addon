@@ -4,6 +4,14 @@ Install **one** JAR in the `mods` folder. Remove the older version before upgrad
 
 Положите в папку `mods` **один** JAR. Перед обновлением уберите старую версию.
 
+## [0.8.6 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.6.jar)
+
+Filter buildings by [upgrade availability](../v086-upgrades.png), preview the [next level](../v086-next.png) before ordering and browse the [catalog with icons](../v086-catalog.png). Update the client and server to 0.8.6 (protocol 10).
+
+Фильтр **«Улучшить»** показывает подходящие здания. Зелёные стрелки отмечают их на карте и в списке. Камера подстраивается под макет следующего уровня. Обновите клиент и сервер до 0.8.6 (протокол 10).
+
+SHA-256 · `f539e72c461c7f12c80f4c6feb5b273ef26eb1346e7238137eba763beec748f5`
+
 ## [0.8.5 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.5.jar)
 
 The [colony overview](../v085-map.png) now shows building types, levels and active orders. Zoom in to see [citizens and guards](../v085-citizens.png) with outlines, professions and health. Update the client and server to 0.8.5 (protocol 9).

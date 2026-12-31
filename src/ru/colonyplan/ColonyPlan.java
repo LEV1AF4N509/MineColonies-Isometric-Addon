@@ -87,7 +87,7 @@ public final class ColonyPlan {
     }
 
     private static void network(RegisterPayloadHandlersEvent e) {
-        var registrar = e.registrar("9").executesOn(HandlerThread.MAIN);
+        var registrar = e.registrar("10").executesOn(HandlerThread.MAIN);
         registrar.playToServer(Request.ID, Request.CODEC, ColonyPlan::handle);
         registrar.playToClient(Response.ID, Response.CODEC, (a, ctx) -> ClientHooks.receive(a));
     }
@@ -125,7 +125,7 @@ public final class ColonyPlan {
                         case UPGRADE -> Construction.upgrade(p, colony, q.target);
                         default -> "Неизвестная команда";
                     };
-                    ctx.reply(new Response(q.session, Survey.capture(colony), result, command,town.getPosition(),Clearing.status(colony)));
+                    ctx.reply(new Response(q.session, Survey.capture(colony,p), result, command,town.getPosition(),Clearing.status(colony)));
                     return;
                 }
             }

@@ -35,6 +35,9 @@ final class PlannerScreen extends Screen {
     private int inventoryVersion=-1;
     boolean collapsed;
     int sortMode;
+    boolean upgrades;
+    private int cityScroll;
+    private double cityX,cityY,cityZ,cityZoom;
     private List<Survey.Building> buildings=List.of();
     private final UnitOutline outlines=new UnitOutline();
     int tab, rail, style, scroll, rows, total, ticks, responseTick, serial, catalogId, noticeUntil;
@@ -71,6 +74,7 @@ final class PlannerScreen extends Screen {
     BlockPos checked;
     Conflicts conflicts=Conflicts.NONE;
     boolean highlight=true;
+    private boolean upgradeHighlight;
     private final Set<KeyMapping> held=new HashSet<>();
     private long rotatedAt;
     private double prevX,prevY;
@@ -393,11 +397,16 @@ final class PlannerScreen extends Screen {
         map.preview(null);
     }
     void reset(int mode) {
+        boolean back=selected!=null && mode==CITY;
+        if(selected!=null && cityZoom>0){
+            cam.x=cityX;cam.y=cityY;cam.z=cityZ;cam.zoom=cityZoom;
+        }
+        if(mode!=CITY && upgrades){upgrades=false;sortBuildings();}
         siteError="";
         cam.overhead=false;clearing.focus=0;
         clearPreview();
         tab=mode; selected=null; plan=null; anchor=null; group.clear();
-        scroll=0; selecting=placed=false;
+        scroll=back?cityScroll:0; selecting=placed=false;
         if(mode==CATALOG && !styles.isEmpty() && plans.isEmpty() && !indexing) catalog(0);
     }
     void catalog(int step) {
@@ -424,12 +433,18 @@ final class PlannerScreen extends Screen {
         plans=catalogPlans.stream().sorted(Comparator.comparing(p->!owned.containsKey(p.hut()))).toList();
     }
     private void sortBuildings() {
-        if(sortMode==0) {buildings=data.buildings();return;}
+        var source=upgrades?data.buildings().stream().filter(Survey.Building::upgradeable).toList():data.buildings();
+        if(sortMode==0) {buildings=source;return;}
         var byLevel=Comparator.comparingInt(Survey.Building::level);
-        buildings=data.buildings().stream().sorted(sortMode==1?byLevel:byLevel.reversed()).toList();
+        buildings=source.stream().sorted(sortMode==1?byLevel:byLevel.reversed()).toList();
     }
     static String tr(String s) {return s.isBlank()?"—":Component.translatable(s).getString();}
     void select(Survey.Building b) {
+        if(selected==null){
+            cityScroll=scroll;
+            cityX=cam.x;cityY=cam.y;cityZ=cam.z;cityZoom=cam.zoom;
+        }
+        upgradeHighlight=false;
         reset(CITY); selected=b; anchor=b.pos(); center(anchor);
         level=Math.max(1,Math.min(b.level()+1,b.maxLevel())); rotation=b.rotation().rotation().ordinal();
         loadModel();
@@ -457,6 +472,15 @@ final class PlannerScreen extends Screen {
                 lift=p.lift();
             }
             map.preview(p);
+            if(selected!=null && showModel){
+                var lo=p.min();var hi=p.max();
+                cam.x=anchor.getX()+(lo.getX()+hi.getX()+1)*.5;
+                cam.y=anchor.getY()+(lo.getY()+hi.getY()+1)*.5;
+                cam.z=anchor.getZ()+(lo.getZ()+hi.getZ()+1)*.5;
+                double span=Math.hypot(hi.getX()-lo.getX()+1,hi.getZ()-lo.getZ()+1);
+                double tall=span*.58+(hi.getY()-lo.getY()+1)*.82;
+                cam.zoom=Math.clamp(.78*Math.min(rail/span,(height-48)/tall),1.5,14.);
+            }
             fitSite();
         });
     }
@@ -481,7 +505,7 @@ final class PlannerScreen extends Screen {
         var current=Conflicts.scan(minecraft.level,preview,anchor,data,plan!=null);
         if(!current.equals(conflicts)) {
             conflicts=current;
-            map.conflicts(highlight?current:Conflicts.NONE);
+            map.conflicts((plan!=null?highlight:upgradeHighlight)?current:Conflicts.NONE);
         }
         checked=anchor;
     }
@@ -530,6 +554,27 @@ final class PlannerScreen extends Screen {
         text(g,s,x+5,y+5,TEXT,w-14-font.width(right));
         g.drawString(font,right,width-12-font.width(right),y+5,active?TEXT:GOLD,false);
     }
+    private String hutType(Blueprints.Plan p){
+        return net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(p.hut()).getPath().replaceFirst("^blockhut","");
+    }
+    private void hutRow(GuiGraphics g,int y,String type,String name,String value,boolean ready,boolean ordered,Runnable act){
+        int x=rail+8,w=width-x-8;
+        var hit=new Hit(x,y,w,23,act);
+        hits.add(hit);
+        boolean hover=hit.has(mx,my);
+        g.fillGradient(x,y,x+w,y+23,hover?0xffffedb8:0xfffff8e5,hover?0xffefd094:0xfff7e6c6);
+        g.fill(x,y+22,x+w,y+23,0xffd5b987);
+        if(hover)g.fill(x,y,x+2,y+22,0xff95422c);
+        BuildingBadges.icon(g,type,x+12,y+11,ordered?0xff8dffbb:0xffe6b66e,hover);
+        int r=x+w-13,n=Math.max(9,font.width(value)/2+4);
+        r-=n-9;
+        text(g,name,x+26,y+7,TEXT,r-n-x-(ready?39:29));
+        g.fill(r-n,y+4,r+n,y+19,ordered?0xff315634:0xff653929);
+        g.renderOutline(r-n,y+4,n*2,15,0xffc28f50);
+        g.drawCenteredString(font,value,r,y+7,0xffffedbe);
+        if(ready)BuildingBadges.arrow(g,r-n-5,y+2);
+        if(hover && ordered)tip=name+" • В очереди";
+    }
     void side(GuiGraphics g) {
         int x=rail+8,w=width-x-8;
         g.fill(rail,0,width,height,BINDING);
@@ -562,13 +607,21 @@ final class PlannerScreen extends Screen {
         else if(plan!=null || selected!=null) project(g,x,w);
         else if(tab==CITY) {
             String order=switch(sortMode){case 1->"Уровень ↑";case 2->"Уровень ↓";default->"Порядок";};
-            text(g,"Всего "+buildings.size(),x,37,GOLD,w-77);
-            button(g,x+w-76,32,76,order,sortMode!=0,()->{sortMode=(sortMode+1)%3;scroll=0;sortBuildings();});
-            if(mx>=x+w-76 && my>=32 && my<50) tip="По уровню: сначала низкие, высокие, исходный порядок";
-            list(g,53,data.buildings().size(),18);
+            int sortWidth=Math.min(78,(w-4)/2);
+            button(g,x,31,w-sortWidth-4,"Улучшить",upgrades,()->{upgrades=!upgrades;scroll=0;sortBuildings();});
+            if(w>=164)BuildingBadges.arrow(g,x+10,36);
+            button(g,x+w-sortWidth,31,sortWidth,order,sortMode!=0,()->{sortMode=(sortMode+1)%3;scroll=0;sortBuildings();});
+            if(mx>=x+w-sortWidth && my>=31 && my<48) tip="По уровню: сначала низкие, высокие, исходный порядок";
+            if(mx>=x && mx<x+w-sortWidth-4 && my>=31 && my<48)tip=upgrades?"Вернуть все здания":"Показать доступные улучшения";
+            g.fill(x,53,x+w,69,0xff683326);
+            g.fill(x,68,x+w,69,BRASS);
+            text(g,(upgrades?"Доступно":"Все здания")+"  "+buildings.size(),x+5,57,BG,w-53);
+            g.drawString(font,"Ур.",x+w-21,57,0xffffd78e,false);
+            list(g,70,buildings.size(),24);
+            if(buildings.isEmpty())text(g,upgrades?"Нет доступных улучшений":"Пока нет зданий",x+3,81,MUTED,w-6);
             for(int i=scroll;i<Math.min(scroll+rows,total);i++) {
                 var b=buildings.get(i);
-                row(g,53+(i-scroll)*18,tr(b.name()),(b.ordered()?"+  ":"")+b.level(),false,()->select(b));
+                hutRow(g,70+(i-scroll)*24,b.type(),tr(b.name()),""+b.level(),b.upgradeable(),b.ordered(),()->select(b));
             }
         } else if(styles.isEmpty()) button(g,x,32,w,"Расчистка участка",false,clearing::enter);
         else {
@@ -577,23 +630,24 @@ final class PlannerScreen extends Screen {
             text(g,styles.get(style),x+23,37,GOLD,w-46);
             prioritize();
             button(g,x,54,w,clearing.status.isEmpty()?"Расчистка участка":"Расчистка • "+clearing.status,!clearing.status.isEmpty(),clearing::enter);
-            list(g,76,plans.size(),18);
+            list(g,76,plans.size(),24);
             if(plans.isEmpty()) text(g,indexing?"Чтение схем…":"Нет доступных зданий",x,81,MUTED,w);
             for(int i=scroll;i<Math.min(scroll+rows,total);i++) {
                 var p=plans.get(i);
                 int count=owned.getOrDefault(p.hut(),0);
-                int rowY=76+(i-scroll)*18;
-                row(g,rowY,p.name(),count>0?"×"+count:">",count>0,()->choose(p));
-                if(count>0 && mx>=rail && my>=rowY && my<rowY+18) tip="В инвентаре: "+count;
+                int rowY=76+(i-scroll)*24;
+                hutRow(g,rowY,hutType(p),p.name(),count>0?"×"+count:">",false,count>0,()->choose(p));
+                if(count>0 && mx>=rail && my>=rowY && my<rowY+23) tip="В инвентаре: "+count;
             }
         }
     }
     void project(GuiGraphics g,int x,int w) {
         boolean fresh=plan!=null;
         int max=fresh?plan.maxLevel():selected.maxLevel();
-        button(g,x,31,w,fresh?"<  Каталог":"<  Все здания",false,()->reset(tab));
-        text(g,fresh?plan.name():tr(selected.name()),x,55,GOLD,w);
-        text(g,(fresh?plan.pack():selected.pack()+"  /  ур. "+selected.level()),x,68,MUTED,w);
+        button(g,x,31,w,fresh?"<  Каталог":upgrades?"<  К улучшениям":"<  Все здания",false,()->reset(tab));
+        BuildingBadges.icon(g,fresh?hutType(plan):selected.type(),x+10,65,0xffe6b66e,false);
+        text(g,fresh?plan.name():tr(selected.name()),x+24,55,GOLD,w-24);
+        text(g,(fresh?plan.pack():selected.pack()+"  /  ур. "+selected.level()),x+24,68,MUTED,w-24);
         button(g,x,82,21,"−",false,level>1?()->{level--;loadModel();}:null);
         button(g,x+w-21,82,21,"+",false,level<max?()->{level++;loadModel();}:null);
         String title="Уровень "+level+" / "+max;
@@ -613,6 +667,7 @@ final class PlannerScreen extends Screen {
         if(pending) action="Ожидание…";
         else if(!fresh && selected.ordered()) action="Уже в очереди";
         else if(!fresh && selected.level()>=max) action="Высший уровень";
+        else if(!fresh && selected.level()>0 && !selected.upgradeable()) action="Улучшение недоступно";
         else if(level!=(fresh?1:selected.level()+1)) action="Для заказа ур. "+(fresh?1:selected.level()+1);
         else if(fresh && !placed) action="Выберите место";
         else if(conflicts.unloaded()) action="Чанки не загружены";
@@ -626,13 +681,19 @@ final class PlannerScreen extends Screen {
             button(g,x,164,w-40,"Подтвердить",true,this::order);
             button(g,x+w-37,164,37,"Нет",false,()->confirm=false);
         } else button(g,x,164,w,action,ok,ok?()->confirm=true:null);
-        String msg=fresh?(confirm?"Блок хижины останется на месте даже при отказе в заказе.":"ЛКМ — место. Стрелки — сдвиг. Нужен блок здания в инвентаре."):"Для заказа выберите следующий уровень.";
+        String msg=fresh?(confirm?"Блок хижины останется на месте даже при отказе в заказе.":"ЛКМ — место. Стрелки — сдвиг. Нужен блок здания в инвентаре."):
+            confirm?"Отправить заказ строителю?":selected.ordered()?"Заказ уже принят.":
+            selected.level()>0 && selected.level()<max && !selected.upgradeable()?"Проверьте уровень строителя, права, исследования и доступность схемы.":
+            level==selected.level()+1?"Уровень "+selected.level()+" → "+level+"   •   "+(showModel?"Макет":"Текущее здание"):
+            selected.level()>=max?"Здание полностью улучшено.":"Для заказа выберите следующий уровень.";
         if(preview!=null) {
-            String label="Помехи  "+conflicts.blocks().size()+(highlight?"  [вкл]":"  [выкл]");
+            boolean marked=fresh?highlight:upgradeHighlight;
+            String label=(fresh?"Помехи  ":"Замены  ")+conflicts.blocks().size()+(marked?"  [вкл]":"  [выкл]");
             button(g,x,185,w,label,false,()->{
-                highlight=!highlight; map.conflicts(highlight?conflicts:Conflicts.NONE);
+                if(fresh)highlight=!marked;else upgradeHighlight=!marked;
+                map.conflicts(marked?Conflicts.NONE:conflicts);
             });
-            g.fill(x,185,x+3,202,blocked()||!conflicts.blocks().isEmpty()?RED:MINT);
+            g.fill(x,185,x+3,202,blocked()||!conflicts.blocks().isEmpty() && (fresh||marked)?RED:MINT);
             if(mx>=x && my>=185 && my<202) tip="Красным отмечены замены блоков и пересечения зданий";
         }
         g.drawWordWrap(font,Component.literal(msg),x,207,w,confirm?GOLD:MUTED);
