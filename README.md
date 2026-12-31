@@ -1,15 +1,15 @@
 # MineColonies Isometric Addon
 
-**[Download the mod · Скачать мод (JAR, 0.8.6)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.6.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
+**[Download the mod · Скачать мод (JAR, 0.8.7)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.7.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
 
 Plan your town and direct its guards from an isometric map. This unofficial **Minecraft Java 1.21.1** addon appears in the mod list as **Colony Plan**. The map follows the day and night cycle while the game keeps running.
 
-![Green arrows mark upgrade candidates on the Nord map and building list](v086-upgrades.png)
+![Forest Outpost shown in 3D within its MineColonies borders, surrounded by the illustrated atlas](v087-territory.png)
 
 ## Install
 
 1. Set up **NeoForge** and [MineColonies](https://www.curseforge.com/minecraft/mc-mods/minecolonies) with its dependencies, including [Structurize](https://www.curseforge.com/minecraft/mc-mods/structurize).
-2. Put `colonyplan-0.8.6.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. **Multiplayer requires 0.8.6 on the client and server (protocol 10).**
+2. Put `colonyplan-0.8.7.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. **Multiplayer requires 0.8.7 on the client and server (protocol 11).**
 3. Press **I** inside your colony or right-click your town hall and choose **Изометрия** in the top left. You need colony membership and hut access. The shortcut centers the camera on your character, who can still take damage. Use **Центр** to return the view to the town hall. The planner currently uses Russian interface text. Camera key bindings have English and Russian labels.
 
 | Tested setup | Version |
@@ -22,9 +22,25 @@ Plan your town and direct its guards from an isometric map. This unofficial **Mi
 
 **Single-player tested.** Dedicated servers have not been verified. Back up your world before trying the mod.
 
+## Colony territory and expeditions in 0.8.7
+
+Press **I** and zoom out. The 3D map follows your MineColonies claims, with the illustrated atlas beyond the border. Distant chunks fill in gradually without changing Minecraft’s render distance. For claimed land outside the client view, the server sends a lit surface snapshot up to 32 blocks deep, excluding container contents. Distant terrain can take about 30 seconds to refresh.
+
+### Send guards to a barbarian camp
+
+1. Open **Зачистка** (**Лагеря** on narrow screens) and choose a small or large camp. The list includes standard MineColonies camps within 512 blocks of the colony center once the server has loaded their starting chunk with the addon installed.
+2. Select up to 16 available armed guards or use a squad selected in **Стража**. Click **Отправить**. You need permission to rally guards. Each colony can run one expedition at a time. Expeditions are disabled on Peaceful.
+3. **Отозвать отряд** recalls the squad. A recall before victory earns no reward.
+
+![Dispatching a guard to a large camp on the test grounds](v087-dispatch.png)
+
+If no defenders are present, a small camp can send out two barbarians and a large camp four. The squad must kill at least one defender and finish the fight. Cleared camps stay cleared and local camp spawners stop producing barbarians. The first survivor to return to the departure point earns the commander **one wheat per expedition**. If the inventory is full, the wheat drops beside the guard.
+
+**Experimental feature.** Stay online in the same dimension. Logging out or restarting the server interrupts the mission. The assault and return each have a ten-minute time limit. MineColonies navigation can struggle with locked gates and unreachable enemies. Both camp sizes were tested on a prepared site with camp templates and a strengthened knight.
+
 ## Preview building upgrades in 0.8.6
 
-1. Open **Здания → Улучшить**. Green arrows mark upgrade candidates in the list and on the map. Click **Порядок** to sort by level or **Улучшить** again to show all buildings.
+1. Open **Здания → Улучшить**. [Green arrows](v086-upgrades.png) mark upgrade candidates in the list and on the map. Click **Порядок** to sort by level or **Улучшить** again to show all buildings.
 2. Select a row to fit the next-level blueprint on screen. **Скрыть макет** hides it for comparison. **К улучшениям** restores the camera, filter and list page.
 3. Previewing a building does not place an order. To request an upgrade, click **Улучшить до ур. …** and then **Подтвердить**.
 
@@ -55,10 +71,6 @@ Right-click the ground or an enemy to replace the escort order. The citizen must
 The [night map](v084-night.png) now hides bright spots that used to show through leaves.
 
 ## Map and guard orders
-
-Press **I** and zoom out. Distant chunks automatically turn into a drawing around a 7×7 or 9×9 area of 3D terrain. Zoom in, place a building or open the clearing tool to see all loaded terrain in 3D again. Minecraft’s render distance stays unchanged.
-
-![The colony in 3D surrounded by the illustrated atlas](v083-map.png)
 
 The atlas can also show the last known surface of unloaded chunks. The client keeps up to 8,192 snapshots until you leave the world. Blank parchment marks unexplored terrain.
 
@@ -107,8 +119,22 @@ Open **Строить** to preview a hut and check materials. In survival, carry
 ## Установка
 
 1. Установите NeoForge для Minecraft 1.21.1, MineColonies и его зависимости, включая Structurize. Проверенные версии указаны выше. Rival Colonies для игры не обязателен.
-2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. **Для сетевой игры обновите клиент и сервер до 0.8.6 (протокол 10).** Проверка проводилась в одиночной игре.
+2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. **Для сетевой игры обновите клиент и сервер до 0.8.7 (протокол 11).** Проверка проводилась в одиночной игре.
 3. Сделайте резервную копию мира. На территории своей колонии нажмите **I** (латинская клавиша). Можно также нажать ПКМ по ратуше и выбрать **«Изометрия»** слева сверху. Нужно состоять в колонии и иметь право доступа к хижинам. Камера откроется у персонажа. Кнопка **«Центр»** вернёт её к ратуше. Игра не останавливается, персонаж может получить урон.
+
+### Территория колонии и походы в 0.8.7
+
+Нажмите **I** и отдалите камеру. [Объёмная карта](v087-territory.png) сохраняет детализацию в границах колонии по данным MineColonies. За границей виден атлас. Дальние участки появляются постепенно. Сервер передаёт освещённый снимок поверхности глубиной до 32 блоков без содержимого контейнеров. Обновление занимает около 30 секунд. Дальность прорисовки Minecraft не меняется.
+
+#### Как отправить отряд
+
+1. На вкладке **«Зачистка»** (на узком экране **«Лагеря»**) выберите [малый или большой лагерь](v087-dispatch.png). В список попадают стандартные лагеря варваров MineColonies в пределах 512 блоков от центра колонии, если сервер загружал их стартовый чанк с установленным дополнением.
+2. Выберите до 16 доступных вооружённых стражников и нажмите **«Отправить»**. Можно заранее выделить отряд во вкладке **«Стража»**. Нужно право на сбор стражи. Одновременно доступен один поход на колонию. На мирной сложности походы отключены.
+3. Кнопка **«Отозвать отряд»** возвращает бойцов. При отзыве до победы награды нет.
+
+Если защитников рядом нет, из малого лагеря могут выйти два варвара, из большого — четыре. Стражники должны убить хотя бы одного защитника и завершить бой. Статус зачищенного лагеря сохраняется, местные спавнеры перестают выпускать варваров. Когда первый выживший стражник вернётся к месту отправления, командир получит **одну пшеницу за поход**. Если инвентарь полон, она выпадет рядом со стражником.
+
+**Походы экспериментальные.** Оставайтесь в игре и в том же измерении. Выход командира и перезапуск сервера прерывают поход. На штурм и возвращение отведено по десять минут игрового времени. Запертые ворота и недоступные противники могут помешать отряду. Оба размера лагеря проверяли на тестовой площадке с шаблонами лагерей и усиленным рыцарем.
 
 ### Улучшение зданий в 0.8.6
 
@@ -138,9 +164,7 @@ Open **Строить** to preview a hut and check materials. In survival, carry
 
 ### Карта и приказы стражникам
 
-Нажмите **I** и отдалите камеру. [Дальние чанки превратятся в рисунок](v083-map.png), а в центре останется объёмная область 7×7 или 9×9 чанков. Приблизьте карту, выберите место для постройки или откройте расчистку, чтобы снова увидеть всю загруженную местность в объёме. Настройки дальности прорисовки Minecraft не меняются.
-
-После выгрузки чанка атлас показывает его последнюю известную поверхность. В памяти хранится до 8 192 снимков. При выходе из мира история очищается. Неизведанные участки остаются пустыми.
+За пределами колонии после выгрузки чанка атлас показывает его последнюю известную поверхность. В памяти хранится до 8 192 снимков. При выходе из мира история очищается. Неизведанные участки остаются пустыми.
 
 Рыцарю нужен подходящий меч, хускарлу — топор. Новый приказ на перемещение отменяет старый маршрут. Если рассчитанный путь заканчивается далеко от цели, на карте остаётся только пунктир направления. По нему нельзя судить о проходимости.
 

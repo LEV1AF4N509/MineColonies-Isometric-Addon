@@ -15,7 +15,7 @@ import java.util.HashSet;
 import java.util.List;
 
 /** Snapshot of one authorized colony. No world lookups by client-supplied citizen or building IDs. */
-public record Survey(String name, boolean raid, List<Building> buildings, List<Guard> guards, List<Enemy> enemies,List<Ally> allies,List<Resident> residents) {
+public record Survey(String name, boolean raid, List<Building> buildings, List<Guard> guards, List<Enemy> enemies,List<Ally> allies,List<Resident> residents,java.util.Set<Long> claims,List<Camps.View> camps) {
     record Resident(java.util.UUID uuid,int entityId,BlockPos pos,String name,String job,float health,float maxHealth) {}
     public record Enemy(java.util.UUID id,BlockPos pos,String name,float hp,int entityId,String role) {}
     public record Ally(int entityId,BlockPos pos,String name,String job,String colony,float hp) {}
@@ -146,7 +146,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
                     key(citizen.getJob().getJobRegistryEntry().getTranslationKey(),NAME),label(other.getName(),NAME),entity.getHealth()));
             }
         }
-        return new Survey(label(colony.getName(), NAME), raid, List.copyOf(buildings), List.copyOf(guards),List.copyOf(enemies),List.copyOf(allies),List.copyOf(residents));
+        return new Survey(label(colony.getName(), NAME), raid, List.copyOf(buildings), List.copyOf(guards),List.copyOf(enemies),List.copyOf(allies),List.copyOf(residents),ColonyTerrain.claims(colony),Camps.list(colony));
     }
     static boolean allied(IColony colony,IColony other) {
         return other!=null && (colony.getConnectionManager().getColonyDiplomacyStatus(other.getID())==
@@ -226,6 +226,12 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
             out.writeUUID(r.uuid);out.writeVarInt(r.entityId);out.writeBlockPos(r.pos);out.writeUtf(r.name,NAME);
             out.writeUtf(r.job,NAME);out.writeFloat(r.health);out.writeFloat(r.maxHealth);
         }
+        out.writeVarInt(claims.size());for(long key:claims)out.writeLong(key);
+        out.writeVarInt(camps.size());
+        for(var camp:camps){
+            out.writeBlockPos(camp.center());out.writeBoolean(camp.large());out.writeBoolean(camp.cleared());
+            out.writeUtf(camp.status(),96);out.writeVarInt(camp.count());
+        }
     }
 
     private static int count(RegistryFriendlyByteBuf in, int max) {
@@ -255,6 +261,10 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
         for(int i=count(in,128);i>0;i--) allies.add(new Ally(in.readVarInt(),in.readBlockPos(),in.readUtf(NAME),in.readUtf(NAME),in.readUtf(NAME),in.readFloat()));
         var residents=new ArrayList<Resident>();
         for(int i=count(in,512);i>0;i--) residents.add(new Resident(in.readUUID(),in.readVarInt(),in.readBlockPos(),in.readUtf(NAME),in.readUtf(NAME),in.readFloat(),in.readFloat()));
-        return new Survey(name, raid, List.copyOf(buildings), List.copyOf(guards),List.copyOf(enemies),List.copyOf(allies),List.copyOf(residents));
+        var claims=new HashSet<Long>();
+        for(int i=count(in,65536);i>0;i--)claims.add(in.readLong());
+        var camps=new ArrayList<Camps.View>();
+        for(int i=count(in,64);i>0;i--)camps.add(new Camps.View(in.readBlockPos(),in.readBoolean(),in.readBoolean(),in.readUtf(96),in.readVarInt()));
+        return new Survey(name, raid, List.copyOf(buildings), List.copyOf(guards),List.copyOf(enemies),List.copyOf(allies),List.copyOf(residents),claims,camps);
     }
 }

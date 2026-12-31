@@ -12,7 +12,8 @@ import java.util.*;
 import static ru.colonyplan.ColonyPlan.*;
 
 final class PlannerScreen extends Screen {
-    static final int CITY=0, CATALOG=1, GUARDS=2;
+    static final int CITY=0, CATALOG=1, GUARDS=2,CAMPS=3;
+    final CampPanel camps=new CampPanel(this);
     static final int TEXT=0xff301e13, MUTED=0xff67503b, GOLD=0xff854315, MINT=0xff28602b,
             BG=0xfffff5db, PANEL=0xfff7e8c7, ACTIVE=0xffe6c286, RED=0xff982d21;
     static final int BINDING=0xff572523, BRASS=0xffbc8d4a;
@@ -114,7 +115,7 @@ final class PlannerScreen extends Screen {
         boolean labels=cam.zoom>=4 && n<=Math.max(8,rail*(height-50)/1900);
         Set<Long> cells=new HashSet<>();
         for(var a:data.guards()) locate(cells,a.pos(),null,a,a.entityId(),a.job(),a.name(),labels);
-        if(tab==GUARDS || data.raid()) {
+        if(tab==GUARDS || tab==CAMPS || data.raid()) {
             var sorted=new ArrayList<>(data.enemies());
             sorted.sort(Comparator.comparing((Survey.Enemy e)->!e.id().equals(focusEnemy)).thenComparing(Survey.Enemy::id));
             for(var e:sorted) locate(cells,e.pos(),e,null,e.entityId(),e.role(),e.name()+" "+(int)Math.ceil(e.hp())+" HP / ПКМ — атака",labels);
@@ -209,7 +210,7 @@ final class PlannerScreen extends Screen {
     }
 
     void routes(GuiGraphics g) {
-        if(tab!=GUARDS) return;
+        if(tab!=GUARDS && tab!=CAMPS) return;
         for(var guard:data.guards()) {
             var r=guard.route();
             if(r==null || !r.ordered() && !group.contains(guard.id())) continue;
@@ -341,8 +342,9 @@ final class PlannerScreen extends Screen {
         if(minecraft.player==null || !minecraft.player.isAlive() || minecraft.player.isSpectator()) {
             onClose(); return;
         }
-        if(++ticks%(tab==GUARDS || data!=null && data.raid()?10:30)==0) poll();
+        if(++ticks%(tab==GUARDS || tab==CAMPS || data!=null && data.raid()?10:30)==0) poll();
         if(ticks%20==0 && preview!=null) checked=null;
+        if(data!=null)map.update(this);
         if(ticks-responseTick>200) {
             minecraft.player.displayClientMessage(Component.literal("Нет ответа от ратуши"),false);
             onClose();
@@ -405,7 +407,9 @@ final class PlannerScreen extends Screen {
         siteError="";
         cam.overhead=false;clearing.focus=0;
         clearPreview();
-        tab=mode; selected=null; plan=null; anchor=null; group.clear();
+        if(mode!=CAMPS || tab!=GUARDS)group.clear();
+        if(mode==CAMPS)camps.chosen=null;
+        tab=mode; selected=null; plan=null; anchor=null;
         scroll=back?cityScroll:0; selecting=placed=false;
         if(mode==CATALOG && !styles.isEmpty() && plans.isEmpty() && !indexing) catalog(0);
     }
@@ -580,14 +584,19 @@ final class PlannerScreen extends Screen {
         g.fill(rail,0,width,height,BINDING);
         g.fillGradient(rail+3,3,width-3,height-3,0xfffff9e9,0xfff6e4bd);
         g.renderOutline(rail+4,4,width-rail-8,height-8,BRASS);
-        int part=(w-4)/3;
-        String[] labels={"Здания","Строить","Стража"};
-        for(int i=0;i<3;i++) {
+        String[] labels={"Здания","Строить","Стража","Зачистка"};
+        if(java.util.Arrays.stream(labels).mapToInt(font::width).sum()+26>w)
+            labels=new String[]{"Дома","План","Бойцы","Лагеря"};
+        int left=x,extra=w-6-java.util.Arrays.stream(labels).mapToInt(font::width).sum();
+        for(int i=0;i<4;i++) {
             int mode=i;
-            button(g,x+i*(part+2),7,part,labels[i],tab==i,()->reset(mode));
+            int part=i==3?x+w-left:font.width(labels[i])+extra/4;
+            button(g,left,7,part,labels[i],tab==i,()->reset(mode));
+            left+=part+2;
         }
         if(data==null) {text(g,"Связь с ратушей…",x,38,MUTED,w);return;}
         if(cam.overhead) {clearing.side(g,x,w);return;}
+        if(tab==CAMPS){camps.side(g,x,w);return;}
         if(materials!=null) {
             button(g,x,32,w,"<  К проекту",false,()->{materials=null;scroll=0;});
             text(g,"Ресурсы  /  ур. "+level,x,58,GOLD,w);
@@ -740,6 +749,7 @@ final class PlannerScreen extends Screen {
         routes(g);
         units(g);
         badges.draw(this,g);
+        if(tab==CAMPS)camps.markers(g);
         if(selecting) {
             int x=Math.min(startX,mx),y=Math.min(startY,my),w=Math.abs(mx-startX),h=Math.abs(my-startY);
             g.fill(x,y,x+w,y+h,0x3377e4c4);g.renderOutline(x,y,w,h,MINT);
@@ -844,6 +854,7 @@ final class PlannerScreen extends Screen {
             if(clearing.status.isEmpty() && !pending) clearing.begin(x,y);
             return true;
         }
+        if(tab==CAMPS)return camps.click(x,y);
         if(tab==GUARDS) {selecting=true;startX=(int)x;startY=(int)y;return true;}
         var badge=badges.at(x,y);
         if(badge!=null){select(badge);return true;}
@@ -895,8 +906,11 @@ final class PlannerScreen extends Screen {
         if(held.contains(CameraKeys.ORBIT)) cam.rotate(dx*.55);
         if(held.contains(CameraKeys.PAN)) {
             cam.drag(dx,dy);
-            cam.x=Math.clamp(cam.x,hall.getX()-256.,hall.getX()+256.);
-            cam.z=Math.clamp(cam.z,hall.getZ()-256.,hall.getZ()+256.);
+            double radius=tab==CAMPS?640:256;
+            if(data!=null)for(long k:data.claims())radius=Math.max(radius,32+Math.max(
+                    Math.abs(BlockPos.getX(k)*16-hall.getX()),Math.abs(BlockPos.getZ(k)*16-hall.getZ())));
+            cam.x=Math.clamp(cam.x,hall.getX()-radius,hall.getX()+radius);
+            cam.z=Math.clamp(cam.z,hall.getZ()-radius,hall.getZ()+radius);
         }
     }
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy) {

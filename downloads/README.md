@@ -4,6 +4,14 @@ Install **one** JAR in the `mods` folder. Remove the older version before upgrad
 
 Положите в папку `mods` **один** JAR. Перед обновлением уберите старую версию.
 
+## [0.8.7 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.7.jar)
+
+[The 3D map follows colony borders](../v087-territory.png). Send up to 16 guards on an experimental [camp expedition](../v087-dispatch.png). A successful return earns one wheat per expedition. Update the client and server to 0.8.7 (protocol 11).
+
+[Объёмная карта](../v087-territory.png) учитывает границы MineColonies. Вкладка [«Зачистка»](../v087-dispatch.png) позволяет отправить до 16 бойцов в поход на лагерь варваров. После победы и возвращения отряда командир получает одну пшеницу. Обновите клиент и сервер до 0.8.7 (протокол 11).
+
+SHA-256 · `d2096178f6902e8f42cab506dd51c4b8cf3e2fa1992007152765eb3bdd0ee400`
+
 ## [0.8.6 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.6.jar)
 
 Filter buildings by [upgrade availability](../v086-upgrades.png), preview the [next level](../v086-next.png) before ordering and browse the [catalog with icons](../v086-catalog.png). Update the client and server to 0.8.6 (protocol 10).

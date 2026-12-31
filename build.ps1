@@ -19,5 +19,5 @@ $cp += [IO.Path]::PathSeparator + "$out/classes"
 if ($LASTEXITCODE) {throw 'Test compilation failed'}
 & "$bin/java" -cp ($cp+[IO.Path]::PathSeparator+"$out/check") ru.colonyplan.CameraTest
 if ($LASTEXITCODE) {throw 'Camera test failed'}
-& "$bin/jar" --create --file "$PSScriptRoot/colonyplan-0.8.6.jar" -C "$PSScriptRoot/resources" . -C "$out/classes" ru
+& "$bin/jar" --create --file "$PSScriptRoot/colonyplan-0.8.7.jar" -C "$PSScriptRoot/resources" . -C "$out/classes" ru
 if ($LASTEXITCODE) {throw 'Packaging failed'}

@@ -16,7 +16,7 @@ final class BuildingBadges {
     private final List<Badge> visible=new ArrayList<>();
     void layout(PlannerScreen s){
         visible.clear();
-        if(s.data==null || s.tab==PlannerScreen.GUARDS || s.plan!=null || s.cam.overhead)return;
+        if(s.data==null || s.tab==PlannerScreen.GUARDS || s.tab==PlannerScreen.CAMPS || s.plan!=null || s.cam.overhead)return;
         for(var b:s.data.buildings()){
             if(s.selected!=null && s.selected.pos().equals(b.pos()) && s.showModel)continue;
             int x=s.px(b.pos()),y=s.py(b.pos());

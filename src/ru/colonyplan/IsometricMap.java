@@ -168,10 +168,57 @@ final class IsometricMap implements AutoCloseable {
     }
 
     // The alpha byte holds the two vanilla light channels for the terrain shader.
+    private Set<Long> claims=Set.of();
+    private final Map<Long,ColonyTerrain.Patch> remote=new HashMap<>();
+    private final Map<Long,Integer> requested=new HashMap<>();
+    private final Set<Long> distant=new HashSet<>();
+    void update(PlannerScreen s){
+        claims=s.data.claims();
+        remote.keySet().retainAll(claims);
+        requested.keySet().retainAll(claims);
+        remote.keySet().removeIf(k->Math.abs(BlockPos.getX(k)*16+8-s.cam.x)>256 ||
+            Math.abs(BlockPos.getZ(k)*16+8-s.cam.z)>256);
+        long best=0;double score=Double.MAX_VALUE;
+        for(long key:claims){
+            int x=BlockPos.getX(key),z=BlockPos.getZ(key);
+            if(world.getChunkSource().hasChunk(x,z)){remote.remove(key);requested.remove(key);continue;}
+            double dx=x*16+8-s.cam.x,dz=z*16+8-s.cam.z;
+            if(Math.abs(dx)>208||Math.abs(dz)>208)continue;
+            int age=s.ticks-requested.getOrDefault(key,-10000);
+            if(age<(remote.containsKey(key)?600:50))continue;
+            double cost=dx*dx+dz*dz+(remote.containsKey(key)?100000:0);
+            if(cost<score){score=cost;best=key;}
+        }
+        if(score<Double.MAX_VALUE){
+            requested.put(best,s.ticks);
+            net.neoforged.neoforge.network.PacketDistributor.sendToServer(new ColonyPlan.Request(s.session,s.hall,ColonyPlan.LAND,
+                new BlockPos(BlockPos.getX(best)*16,0,BlockPos.getZ(best)*16),"","",0));
+        }
+    }
+    void accept(ColonyTerrain.Patch p){
+        if(!claims.contains(p.key()))return;
+        var prior=remote.put(p.key(),p);
+        if(prior!=null && java.util.Arrays.equals(prior.pixels(),p.pixels()))return;
+        var old=tiles.remove(p.key());if(old!=null)old.close();
+    }
+    private ColonyTerrain.Patch patch(int x,int z){return remote.get(BlockPos.asLong(x>>4,0,z>>4));}
+    private BlockState stateAt(BlockPos p){
+        var field=patch(p.getX(),p.getZ());
+        return field==null?world.getBlockState(p):field.state(p);
+    }
+    private int brightness(LightLayer layer,BlockPos p){
+        var field=patch(p.getX(),p.getZ());
+        return field==null?world.getBrightness(layer,p):(field.sample(p)>>(layer==LightLayer.SKY?4:0))&15;
+    }
+    private int surface(int x,int z){
+        var field=patch(x,z);
+        return field==null?world.getHeight(Heightmap.Types.MOTION_BLOCKING,x,z):field.height(x,z,Heightmap.Types.MOTION_BLOCKING)+1;
+    }
+
     private int lighting(BlockPos p,Direction side) {
         lightPos.setWithOffset(p,side);
-        int sky=world.getBrightness(LightLayer.SKY,lightPos);
-        int block=Math.max(world.getBrightness(LightLayer.BLOCK,lightPos),world.getBrightness(LightLayer.BLOCK,p));
+        int sky=brightness(LightLayer.SKY,lightPos);
+        int block=Math.max(brightness(LightLayer.BLOCK,lightPos),brightness(LightLayer.BLOCK,p));
         return ((sky<<4)|block)<<24;
     }
 
@@ -190,9 +237,9 @@ final class IsometricMap implements AutoCloseable {
                 case Y -> lightPos.move(a?dx:0,0,b?dz:0);
                 case Z -> lightPos.move(a?dx:0,b?dy:0,0);
             }
-            if(world.getBlockState(lightPos).isSolidRender(world,lightPos)){blocked++;continue;}
-            total+=world.getBrightness(LightLayer.BLOCK,lightPos);
-            sky+=world.getBrightness(LightLayer.SKY,lightPos);
+            if(stateAt(lightPos).isSolidRender(world,lightPos)){blocked++;continue;}
+            total+=brightness(LightLayer.BLOCK,lightPos);
+            sky+=brightness(LightLayer.SKY,lightPos);
             n++;
         }
         return (((sky+n/2)/n)<<28)|(((total+n/2)/n)<<24);
@@ -217,9 +264,9 @@ final class IsometricMap implements AutoCloseable {
                 // Darken the corner of each top face where a raised neighbour meets it.
                 int ox=a<.5f?-1:1, oz=d<.5f?-1:1;
                 lightPos.set(p.getX()+ox,y+1,p.getZ());
-                if(world.getBlockState(lightPos).canOcclude()) ao-=.115f;
+                if(stateAt(lightPos).canOcclude()) ao-=.115f;
                 lightPos.set(p.getX(),y+1,p.getZ()+oz);
-                if(world.getBlockState(lightPos).canOcclude()) ao-=.115f;
+                if(stateAt(lightPos).canOcclude()) ao-=.115f;
             }
             w.addVertex(x+a,y+b,z+d).setUv(Float.intBitsToFloat(data[k+4]),Float.intBitsToFloat(data[k+5]))
                     .setColor((shade(rgb,light*ao)&0xffffff)|vertexLight);
@@ -257,7 +304,7 @@ final class IsometricMap implements AutoCloseable {
             }
             var model=MC.getBlockRenderer().getBlockModel(state);
             ModelData data=ModelData.EMPTY;
-            if(terrain && state.hasBlockEntity()) {
+            if(terrain && state.hasBlockEntity() && patch(p.getX(),p.getZ())==null) {
                 var supplied=world.getModelData(p);
                 data=model.getModelData(world,p,state,supplied==null?ModelData.EMPTY:supplied);
             }
@@ -323,7 +370,8 @@ final class IsometricMap implements AutoCloseable {
     private Terrain tile(int cx, int cz) {
         var here=new BlockPos.MutableBlockPos();
         var near=new BlockPos.MutableBlockPos();
-        var chunk=world.getChunk(cx,cz);
+        var field=patch(cx*16,cz*16);
+        var chunk=field==null?world.getChunk(cx,cz):null;
         // A render distance change may evict a client chunk without firing Unload.
         int[] snapshot=new int[256];
         int startX=cx*16, startZ=cz*16, min=world.getMinBuildHeight();
@@ -334,21 +382,21 @@ final class IsometricMap implements AutoCloseable {
         int[][] ground=new int[20][20];
         for(int i=0;i<20;i++) for(int j=0;j<20;j++) {
             int x=startX+i-2, z=startZ+j-2;
-            if(!world.getChunkSource().hasChunk(x>>4,z>>4)) {ground[i][j]=min;continue;}
+            if(patch(x,z)==null && !world.getChunkSource().hasChunk(x>>4,z>>4)) {ground[i][j]=min;continue;}
             // MOTION_BLOCKING_NO_LEAVES is not synchronised to clients. Walk down from
             // the supplied height without creating an additional world heightmap.
-            int floor=world.getHeight(Heightmap.Types.MOTION_BLOCKING,x,z)-1;
+            int floor=surface(x,z)-1;
             here.set(x,floor,z);
-            if(floor>min && world.getBlockState(here).is(BlockTags.LEAVES)) {
+            if(floor>min && stateAt(here).is(BlockTags.LEAVES)) {
                 while(--floor>min) {
-                    var state=world.getBlockState(here.set(x,floor,z));
+                    var state=stateAt(here.set(x,floor,z));
                     if(!state.isAir() && !state.is(BlockTags.LEAVES)) break;
                 }
             }
             ground[i][j]=floor;
             if(i>=2 && i<18 && j>=2 && j<18) {
-                int h=world.getHeight(Heightmap.Types.MOTION_BLOCKING,x,z);
-                var topState=world.getBlockState(here.set(x,h-1,z));
+                int h=surface(x,z);
+                var topState=stateAt(here.set(x,h-1,z));
                 int kind=topState.is(BlockTags.LEAVES)?2:topState.is(Blocks.WATER)?3:topState.is(BlockTags.SAND)?4:
                         topState.is(BlockTags.DIRT)?1:topState.is(Blocks.SNOW_BLOCK)?5:6;
                 snapshot[(i-2)*16+j-2]=(kind<<24)|(1025+floor);
@@ -361,7 +409,7 @@ final class IsometricMap implements AutoCloseable {
             var w=new BufferBuilder(bytes,VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX_COLOR);
             for (int dx=0;dx<16;dx++) for (int dz=0;dz<16;dz++) {
                 int x=startX+dx, z=startZ+dz;
-                int top=chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x,z);
+                int top=field!=null?field.height(x,z,Heightmap.Types.WORLD_SURFACE):chunk.getHeight(Heightmap.Types.WORLD_SURFACE,x,z);
                 int bottom=top-8;
                 for(int i=dx;i<=dx+4;i++) for(int j=dz;j<=dz+4;j++) {
                     int floor=ground[i][j];
@@ -372,7 +420,7 @@ final class IsometricMap implements AutoCloseable {
                 int sealed=0, limit=Math.max(min,Math.min(top-48,bottom-5));
                 for(int y=top;y>=limit;y--) {
                     here.set(x,y,z);
-                    var state=chunk.getBlockState(here);
+                    var state=field!=null?field.state(here):chunk.getBlockState(here);
                     if (state.isAir()) {sealed=0;continue;}
                     boolean leaf=state.is(BlockTags.LEAVES), fluid=state.is(Blocks.WATER)||state.is(Blocks.LAVA);
                     boolean solid=!leaf && state.isSolidRender(world,here);
@@ -380,8 +428,8 @@ final class IsometricMap implements AutoCloseable {
                     for(var dir:SIDES) {
                         if (dir==Direction.DOWN && solid) continue;
                         near.setWithOffset(here,dir);
-                        var n=(near.getX()>>4)==cx && (near.getZ()>>4)==cz ?
-                                chunk.getBlockState(near):world.getBlockState(near);
+                        var n=field==null && (near.getX()>>4)==cx && (near.getZ()>>4)==cz ?
+                                chunk.getBlockState(near):stateAt(near);
                         if (n.is(BlockTags.LEAVES)) {
                             if(leaf && (x>>3)==(near.getX()>>3) && (z>>3)==(near.getZ()>>3)) continue;
                         } else if(n.isSolidRender(world,near) || fluid && state.is(n.getBlock())) continue;
@@ -604,11 +652,13 @@ final class IsometricMap implements AutoCloseable {
         for(int x=cx-radius;x<=cx+radius;x++) for(int z=cz-radius;z<=cz+radius;z++) {
             long key=BlockPos.asLong(x,0,z);
             boolean loaded=world.getChunkSource().hasChunk(x,z);
-            if(!loaded && !surveyed.containsKey(key))continue;
-            boolean detail=loaded && Math.max(Math.abs(x-cx),Math.abs(z-cz))<=detailRadius;
+            boolean owned=claims.contains(key),outside=!loaded && owned && remote.containsKey(key);
+            if(!loaded && !outside && (!surveyed.containsKey(key) || owned))continue;
+            boolean detail=outside || loaded && (owned || Math.max(Math.abs(x-cx),Math.abs(z-cz))<=detailRadius);
+            boolean changed=outside?distant.add(key):distant.remove(key);
             if(!detail)hasHistory=true;
             var previous=tiles.get(key);
-            if(previous!=null && detail!=(previous.ground!=null)){
+            if(previous!=null && (changed || detail!=(previous.ground!=null))){
                 tiles.remove(key).close();
                 eraseHeights(x*16,z*16);
             }
@@ -629,7 +679,7 @@ final class IsometricMap implements AutoCloseable {
         for(var t:visible) {
             long key=BlockPos.asLong(t.x,0,t.z);
             var prior=tiles.get(key);
-            if(prior!=null && (prior.ground==null || world.getGameTime()-prior.ground.stamp<100)) continue;
+            if(prior!=null && (prior.ground==null || distant.contains(key) || world.getGameTime()-prior.ground.stamp<100)) continue;
             if(prior!=null) prior.close();
             if(t.detail)tiles.put(key,tile(t.x,t.z));
             else {

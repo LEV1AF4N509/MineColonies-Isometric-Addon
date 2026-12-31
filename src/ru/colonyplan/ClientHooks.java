@@ -56,6 +56,9 @@ final class ClientHooks {
             Minecraft.getInstance().setScreen(new PlannerScreen(hall));
         }
     }
+    static void land(ColonyTerrain.Patch patch){
+        if(Minecraft.getInstance().screen instanceof PlannerScreen s && s.session==patch.session() && s.map!=null)s.map.accept(patch);
+    }
     static void receive(ColonyPlan.Response a) {
         if (Minecraft.getInstance().screen instanceof PlannerScreen s) s.receive(a);
     }
