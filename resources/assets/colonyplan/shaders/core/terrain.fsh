@@ -58,12 +58,12 @@ void main(){
     vec4 col=columnAt(cell);
     float below=altitude(col)-pos.y;
     vec3 ink=vec3(.21,.125,.064);
-    if(Tile.z>0.0){
-        vec3 paint=col.a==1.0?vec3(.82,.78,.49):
+    vec3 paint=col.a==1.0?vec3(.82,.78,.49):
                    col.a==2.0?vec3(.64,.69,.38):
                    col.a==3.0?vec3(.40,.64,.68):
                    col.a==4.0?vec3(.93,.81,.56):
                    col.a==5.0?vec3(.94,.9,.79):vec3(.79,.62,.44);
+    if(Tile.z>0.0){
         float line=max(contour(col,columnAt(cell+ivec2(1,0))),contour(col,columnAt(cell+ivec2(0,1))));
         vec3 normal=normalize(cross(dFdx(pos),dFdy(pos)));
         float relief=dot(normal*sign(normal.y),normalize(vec3(-.6,.9,-.35)));
@@ -89,7 +89,25 @@ void main(){
     vec3 base=texel.rgb*tint;
     vec3 color=base*lit;
     float depth=smoothstep(.15,3.8,below)*(1.0-smoothstep(0.0,6.0,rim));
-    color=mix(color,ink*.48,max(depth,.68*(1.0-smoothstep(0.0,5.0,rim))));
-    if(rim<.24)color=ink*.6;
+    float seam=16.0;
+    if(sides>=16){
+        vec2 farSide=16.0-local;
+        if((sides&16)!=0)seam=min(seam,local.x);
+        if((sides&32)!=0)seam=min(seam,farSide.x);
+        if((sides&64)!=0)seam=min(seam,local.y);
+        if((sides&128)!=0)seam=min(seam,farSide.y);
+        if((sides&256)!=0)seam=min(seam,length(local));
+        if((sides&512)!=0)seam=min(seam,length(vec2(farSide.x,local.y)));
+        if((sides&1024)!=0)seam=min(seam,length(vec2(local.x,farSide.y)));
+        if((sides&2048)!=0)seam=min(seam,length(farSide));
+    }
+    float outer=smoothstep(0.0,2.0,seam-rim);
+    color=mix(color,ink*.48,max(depth,outer*.68*(1.0-smoothstep(0.0,5.0,rim))));
+    if(rim<.24)color=mix(color,ink*.6,outer);
+    if(seam<11.0){
+        float feather=1.0-smoothstep(0.0,9.0,seam*(1.0+.08*sin(pos.x*1.57)+.08*sin(pos.z*1.57)));
+        paint=mix(paint*1.03,vec3(.85,.72,.49),.30)*mix(vec3(.65,.62,.58),vec3(1),Sun.z);
+        color=mix(color,paint,feather*(col.a==3.0?1.0:.88)*(1.0-smoothstep(.7,3.8,below)));
+    }
     fragColor=vec4(color,col.a==3.0?1.0:texel.a)*ColorModulator;
 }

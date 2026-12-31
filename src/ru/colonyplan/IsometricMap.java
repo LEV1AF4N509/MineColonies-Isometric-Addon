@@ -572,6 +572,17 @@ final class IsometricMap implements AutoCloseable {
         var adjacent=tiles.get(BlockPos.asLong(x,0,z));
         return adjacent!=null && (old || adjacent.ground!=null);
     }
+    private boolean remembered(int x,int z) {
+        var tile=tiles.get(BlockPos.asLong(x,0,z));
+        return tile!=null && tile.ground==null;
+    }
+    // Bits 4..11 distinguish remembered neighbours from blank parchment.
+    private int atlasEdges(int x,int z) {
+        return (remembered(x-1,z)?16:0)|(remembered(x+1,z)?32:0)
+            | (remembered(x,z-1)?64:0)|(remembered(x,z+1)?128:0)
+            | (remembered(x-1,z-1)?256:0)|(remembered(x+1,z-1)?512:0)
+            | (remembered(x-1,z+1)?1024:0)|(remembered(x+1,z+1)?2048:0);
+    }
     private int edge(int x,int z,boolean old) {
         return (connected(x-1,z,old)?0:1) | (connected(x+1,z,old)?0:2)
             | (connected(x,z-1,old)?0:4) | (connected(x,z+1,old)?0:8);
@@ -643,7 +654,8 @@ final class IsometricMap implements AutoCloseable {
                 if(tile==null) continue;
                 var model=new Matrix4f(base).mul(c.matrix(t.x*16,0,t.z*16));
                 boolean old=tile.ground==null;
-                terrainShader.safeGetUniform("Tile").set((float)((t.x*16)&511),(float)((t.z*16)&511),old?1f:0f,(float)edge(t.x,t.z,old));
+                int sides=edge(t.x,t.z,old)|(old?0:atlasEdges(t.x,t.z));
+                terrainShader.safeGetUniform("Tile").set((float)((t.x*16)&511),(float)((t.z*16)&511),old?1f:0f,(float)sides);
                 (old?tile.chart:tile.ground).draw(model,terrainShader);
                 for(var layer:tile.trees) if(!c.overhead && !hide(layer,c,anchor)) layer.mesh.draw(model,terrainShader);
             }

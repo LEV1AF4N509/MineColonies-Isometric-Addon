@@ -4,11 +4,19 @@ Install **one** JAR in the `mods` folder. Remove the older version before upgrad
 
 Положите в папку `mods` **один** JAR. Перед обновлением уберите старую версию.
 
+## [0.8.2 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.2.jar)
+
+[Loaded terrain blends into the atlas](../atlas.png) on land and water. The dark seam across water is gone.
+
+[Объёмная местность плавно переходит в рисунок атласа](../atlas.png) на суше и на воде. На воде исчезла тёмная полоса по краю загруженных чанков.
+
+SHA-256 · `738c2dc8d3dd2d176fd187e40de3cf1e2285ec951d71c69ecf4f635cebb0ac9b`
+
 ## [0.8.1 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.1.jar)
 
-[Loaded terrain stays in 3D](../atlas.png) at every zoom level. The atlas draws previously seen chunks after they unload. This update improves lighting and shadows, fixes melee pursuit and keeps the target frame on the enemy.
+[Loaded terrain stays in 3D](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/blob/b155e695ecb1282fa154dbc736828a4b3c24710f/atlas.png) at every zoom level. The atlas draws previously seen chunks after they unload. This update improves lighting and shadows, fixes melee pursuit and keeps the target frame on the enemy.
 
-[Загруженные чанки остаются объёмными](../atlas.png) при любом масштабе. Атлас показывает ранее виденные чанки после выгрузки. Улучшены освещение и тени. Рыцари с мечом подходят на расстояние удара, рамка цели следует за противником.
+[Загруженные чанки остаются объёмными](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/blob/b155e695ecb1282fa154dbc736828a4b3c24710f/atlas.png) при любом масштабе. Атлас показывает ранее виденные чанки после выгрузки. Улучшены освещение и тени. Рыцари с мечом подходят на расстояние удара, рамка цели следует за противником.
 
 SHA-256 · `8ecf91901da8a03a69e2e80a99062e181b5a849bd2e75056602ebc63cfcae93b`
 
