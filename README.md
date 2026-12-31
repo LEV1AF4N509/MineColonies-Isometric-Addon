@@ -1,15 +1,15 @@
 # MineColonies Isometric Addon
 
-**[Download the mod · Скачать мод (JAR, 0.8.4)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.4.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
+**[Download the mod · Скачать мод (JAR, 0.8.5)](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.5.jar)**  ·  [All versions · Все версии](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/tree/main/downloads)  ·  [Инструкция на русском](#установка)
 
 Plan your town and direct its guards from an isometric map. This unofficial **Minecraft Java 1.21.1** addon appears in the mod list as **Colony Plan**. The map follows the day and night cycle while the game keeps running.
 
-![Isometric town hall view in daylight](day.png)
+![Nord colony overview showing building icons, levels and citizen professions](v085-map.png)
 
 ## Install
 
 1. Set up **NeoForge** and [MineColonies](https://www.curseforge.com/minecraft/mc-mods/minecolonies) with its dependencies, including [Structurize](https://www.curseforge.com/minecraft/mc-mods/structurize).
-2. Put `colonyplan-0.8.4.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. **Multiplayer requires 0.8.4 on the client and server (protocol 8).**
+2. Put `colonyplan-0.8.5.jar` in your instance's `mods` folder. Remove older Colony Plan versions from that folder. **Multiplayer requires 0.8.5 on the client and server (protocol 9).**
 3. Press **I** inside your colony or right-click your town hall and choose **Изометрия** in the top left. You need colony membership and hut access. The shortcut centers the camera on your character, who can still take damage. Use **Центр** to return the view to the town hall. The planner currently uses Russian interface text. Camera key bindings have English and Russian labels.
 
 | Tested setup | Version |
@@ -21,6 +21,14 @@ Plan your town and direct its guards from an isometric map. This unofficial **Mi
 | Rival Colonies | Optional at runtime, tested with and without 0.9.0 |
 
 **Single-player tested.** Dedicated servers have not been verified. Back up your world before trying the mod.
+
+## Citizens and building icons in 0.8.5
+
+Hover over a building icon to see its name. Left-click to open its details. The icon shows the building type and the number in the corner shows its level. A green border marks an active work order. The **Стража** tab hides building icons so you can select guards.
+
+The overview shows citizens and guards in loaded chunks. Blue outlines mark citizens and green outlines mark guards. Portraits show the profession above and health below. Zoom in to see outlined character models. On a crowded map or at low zoom, hover for details. Character markers disappear during blueprint previews and land clearing.
+
+![Outlined citizens and a guard in Forest Outpost with a builder’s health and profession shown on hover](v085-citizens.png)
 
 ## Citizen escorts in 0.8.4
 
@@ -87,8 +95,14 @@ Open **Строить** to preview a hut and check materials. In survival, carry
 ## Установка
 
 1. Установите NeoForge для Minecraft 1.21.1, MineColonies и его зависимости, включая Structurize. Проверенные версии указаны выше. Rival Colonies для игры не обязателен.
-2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. **Для сетевой игры обновите клиент и сервер до 0.8.4 (протокол 8).** Проверка проводилась в одиночной игре.
+2. Скачайте **JAR** по ссылке в начале страницы и положите в папку `mods` вашей сборки. Уберите старые версии Colony Plan. **Для сетевой игры обновите клиент и сервер до 0.8.5 (протокол 9).** Проверка проводилась в одиночной игре.
 3. Сделайте резервную копию мира. На территории своей колонии нажмите **I** (латинская клавиша). Можно также нажать ПКМ по ратуше и выбрать **«Изометрия»** слева сверху. Нужно состоять в колонии и иметь право доступа к хижинам. Камера откроется у персонажа. Кнопка **«Центр»** вернёт её к ратуше. Игра не останавливается, персонаж может получить урон.
+
+### Жители и значки зданий в 0.8.5
+
+На [общем плане колонии](v085-map.png) значок показывает назначение здания, а цифра в углу — его уровень. Зелёная рамка означает, что у здания есть активный заказ. Наведите курсор на значок, чтобы увидеть название, или нажмите ЛКМ, чтобы открыть карточку. Во вкладке **«Стража»** значки зданий скрываются.
+
+На карте видны жители и стражники своей колонии в загруженных чанках. Над портретом указана профессия, под ним — здоровье. При приближении появляются [модели с обводкой](v085-citizens.png). Голубая обводка отмечает жителей, зелёная — стражников. Если персонажей много или камера далеко, наведите курсор на персонажа, чтобы увидеть подпись. При просмотре макета и расчистке маркеры персонажей скрываются.
 
 ### Охрана жителя в 0.8.4
 

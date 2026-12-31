@@ -79,6 +79,7 @@ final class PlannerScreen extends Screen {
     UUID focusEnemy;
     BlockPos waypoint;
     int commandTick;
+    final BuildingBadges badges=new BuildingBadges();
     final Portraits portraits=new Portraits();
     record Pin(Survey.Enemy enemy,Survey.Guard guard,BlockPos pos,int entityId,String role,String hint,int x,int y,boolean labels,boolean close,
                double exactX,double exactY,int baseX,int baseY) {
@@ -99,13 +100,14 @@ final class PlannerScreen extends Screen {
     private final Map<Long,Motion> tracks=new HashMap<>();
     private long frame;
     void layoutEnemies() {
+        badges.layout(this);
         pins.clear();
         civilians.clear();
         if(data==null || !guardMarkers()) {tracks.clear();return;}
         frame=System.nanoTime();
         tracks.values().removeIf(t->frame-t.time>1_000_000_000L);
-        int n=data.guards().size()+data.enemies().size()+data.allies().size();
-        boolean labels=tab==GUARDS && n<=Math.max(6,rail*(height-50)/1900);
+        int n=data.guards().size()+data.enemies().size()+data.allies().size()+data.residents().size();
+        boolean labels=cam.zoom>=4 && n<=Math.max(8,rail*(height-50)/1900);
         Set<Long> cells=new HashSet<>();
         for(var a:data.guards()) locate(cells,a.pos(),null,a,a.entityId(),a.job(),a.name(),labels);
         if(tab==GUARDS || data.raid()) {
@@ -113,10 +115,12 @@ final class PlannerScreen extends Screen {
             sorted.sort(Comparator.comparing((Survey.Enemy e)->!e.id().equals(focusEnemy)).thenComparing(Survey.Enemy::id));
             for(var e:sorted) locate(cells,e.pos(),e,null,e.entityId(),e.role(),e.name()+" "+(int)Math.ceil(e.hp())+" HP / ПКМ — атака",labels);
             for(var a:data.allies()) locate(cells,a.pos(),null,null,a.entityId(),a.job(),"Союзник • "+a.colony()+" / "+a.name()+" "+(int)Math.ceil(a.hp())+" HP",labels);
-            if(tab==GUARDS && !group.isEmpty())for(var r:data.residents()){
-                civilians.put(r.entityId(),r);
-                locate(cells,r.pos(),null,null,r.entityId(),"resident",r.name()+" / ПКМ — сопровождать",false);
-            }
+        }
+        for(var r:data.residents()){
+            civilians.put(r.entityId(),r);
+            String hint=r.name()+" • "+(int)Math.ceil(r.health())+" HP";
+            if(tab==GUARDS && !group.isEmpty())hint+=" / ПКМ — сопровождать";
+            locate(cells,r.pos(),null,null,r.entityId(),"resident:"+r.job(),hint,labels);
         }
     }
     void locate(Set<Long> cells,BlockPos p,Survey.Enemy enemy,Survey.Guard guard,int entity,String job,String hint,boolean labels) {
@@ -147,16 +151,24 @@ final class PlannerScreen extends Screen {
             return;
         }
         int w=labels?48:close?34:24,h=close?50:labels?36:24;
-        for(int ring=0;ring<=6;ring++) for(int dy=-ring;dy<=ring;dy++) for(int dx=-ring;dx<=ring;dx++) {
-            if(Math.max(Math.abs(dx),Math.abs(dy))!=ring) continue;
+        // Prefer a small vertical displacement to long diagonal leader lines.
+        for(int ring=0;ring<=8;ring++) for(int step=0;step<=ring*2;step++) for(int sign=-1;sign<=1;sign+=2) {
+            int dx=(step%2==0?1:-1)*((step+1)/2);
+            int dy=sign*(ring-Math.abs(dx));
+            if(dy==0 && sign>0)continue;
             int a=Math.clamp(x+dx*w,w/2,rail-w/2),b=Math.clamp(y+dy*h,close?54:labels?46:37,height-(close?39:31));
             long cell=((long)(a/(w/2))<<32)+(b/(h/2));
-            if(cells.contains(cell)) continue;
+            if(cells.contains(cell) || badges.occupied(a,b,labels?35:22,labels?33:22))continue;
             for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) cells.add(cell+((long)i<<32)+j);
             double blend=1-Math.exp(-dt*13);
             m.dx+=(a-x-m.dx)*blend;
             m.dy+=(b-y-m.dy)*blend;
             double u=sx+m.dx,vv=sy+m.dy;
+            // A portrait should not travel through another pin when the camera zooms.
+            if(badges.occupied((int)u,(int)vv,labels?35:22,labels?33:22)
+                    || Math.abs(u-a)>w*.35 || Math.abs(vv-b)>h*.35){
+                m.dx=a-x;m.dy=b-y;u=a;vv=b;
+            }
             pins.add(new Pin(enemy,guard,p,entity,Portraits.role(job),hint,(int)Math.round(u),(int)Math.round(vv),
                     labels,close,u,vv,x,y));return;
         }
@@ -265,11 +277,16 @@ final class PlannerScreen extends Screen {
                     }
                 }
                 y+=8;
-            } else portraits.draw(g,pin.entityId,pin.role,x,y,pin.color(),selected,pin.enemy!=null,pin.labels||hover||selected);
+            } else portraits.draw(g,pin.entityId,pin.role,x,y,pin.color(),selected,pin.enemy!=null,pin.labels||hover||selected,civilians.containsKey(pin.entityId));
             if(pin.guard!=null && pin.guard.loaded()) {
                 var a=pin.guard;
                 g.fill(x-8,y+10,x+8,y+12,BG);
                 g.fill(x-8,y+10,x-8+(int)(16*Math.clamp(a.health()/Math.max(1,a.maxHealth()),0f,1f)),y+12,MINT);
+            }
+            var resident=civilians.get(pin.entityId);
+            if(resident!=null){
+                g.fill(x-8,y+10,x+8,y+12,BG);
+                g.fill(x-8,y+10,x-8+(int)(16*Math.clamp(resident.health()/Math.max(1,resident.maxHealth()),0f,1f)),y+12,0xff338ab7);
             }
             if(hover) tip=pin.hint+" / "+pin.role;
         }
@@ -626,7 +643,7 @@ final class PlannerScreen extends Screen {
     }
     void guardPanel(GuiGraphics g,int x,int w) {
         text(g,(data.raid()?"Рейд":"Стража")+"  /  "+group.size()+" из "+data.guards().size(),x,34,data.raid()?RED:GOLD,w);
-        text(g,!group.isEmpty()?"ПКМ — идти / атаковать":"Shift + ЛКМ или рамка",x,48,MUTED,w);
+        text(g,!group.isEmpty()?"ПКМ • сбор, бой, охрана":"Shift + ЛКМ или рамка",x,48,MUTED,w);
         int top=64;
         if(!group.isEmpty()) {
             int last=group.stream().reduce((a,b)->b).orElseThrow();
@@ -655,22 +672,13 @@ final class PlannerScreen extends Screen {
     }
 
     boolean overMap(double x,double y) { return x>=0 && x<rail && y>25 && y<height-17; }
-    boolean guardMarkers() {return !cam.overhead && (tab==GUARDS || data.raid() && plan==null);}
+    boolean guardMarkers() {return !cam.overhead && plan==null && selected==null;}
     void markers(GuiGraphics g) {
         if(data==null) return;
         if(cam.overhead) {clearing.overlay(g);return;}
-        if(tab!=GUARDS && plan==null) for(var b:data.buildings()) {
-            int x=px(b.pos()),y=py(b.pos());
-            boolean hover=Math.abs(mx-x)<=7 && Math.abs(my-y)<=7;
-            if(hover && overMap(mx,my)) tip=tr(b.name())+"  /  ур. "+b.level();
-            if(selected!=null && selected.pos().equals(b.pos()) && showModel) continue;
-            int color=hover?0xffffffff:b.ordered()?0xff8dffbb:0xffffd485;
-            g.fill(x-6,y-6,x+6,y+6,0xf044261c);
-            g.renderOutline(x-6,y-6,12,12,color);
-            g.drawCenteredString(font,""+b.level(),x,y-4,color);
-        }
         routes(g);
         units(g);
+        badges.draw(this,g);
         if(selecting) {
             int x=Math.min(startX,mx),y=Math.min(startY,my),w=Math.abs(mx-startX),h=Math.abs(my-startY);
             g.fill(x,y,x+w,y+h,0x3377e4c4);g.renderOutline(x,y,w,h,MINT);
@@ -776,6 +784,8 @@ final class PlannerScreen extends Screen {
             return true;
         }
         if(tab==GUARDS) {selecting=true;startX=(int)x;startY=(int)y;return true;}
+        var badge=badges.at(x,y);
+        if(badge!=null){select(badge);return true;}
         for(var pin:pins) if(pin.guard!=null && pin.hit(x,y)) {
             guards(pin.guard,false);return true;
         }
@@ -784,9 +794,6 @@ final class PlannerScreen extends Screen {
             if(p==null) say("Местность ещё не загружена");
             else if(!pending){pickSurface(p);placed=true;confirm=false;materials=null;scroll=0;fitSite();}
             return true;
-        }
-        for(var b:data.buildings()) if(Math.abs(px(b.pos())-x)<=7 && Math.abs(py(b.pos())-y)<=7) {
-            select(b);return true;
         }
         if(p!=null) for(var b:data.buildings())
             if(p.getX()>=b.min().getX() && p.getX()<=b.max().getX() &&

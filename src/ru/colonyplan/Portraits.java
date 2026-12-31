@@ -13,7 +13,11 @@ final class Portraits {
     }
     static String role(String key) {
         String id=key.toLowerCase(Locale.ROOT);
-        if(id.equals("resident"))return "Житель";
+        if(id.startsWith("resident:")){
+            String job=key.substring(9);
+            String name=PlannerScreen.tr(job);
+            return job.isEmpty() || name.equals(job)?"Житель":name;
+        }
         if(id.startsWith("entity.minecraft.")) return PlannerScreen.tr(key);
         if(id.contains("cavalry")) return "Кавалерист";
         if(id.contains("marksman")) return "Стрелок";
@@ -30,7 +34,7 @@ final class Portraits {
         if(id.contains("footman")) return "Пехотинец";
         return id.contains(".job.")?"Страж":"Воин";
     }
-    private ResourceLocation resolve(int entityId,String role,boolean hostile) {
+    private ResourceLocation resolve(int entityId,String role,boolean hostile,boolean resident) {
         var mc=Minecraft.getInstance();
         var e=entityId<0?null:mc.level.getEntity(entityId);
         if(e instanceof net.minecraft.world.entity.LivingEntity mob) {
@@ -48,11 +52,15 @@ final class Portraits {
                 if(known.isPresent()) return known.get();
             }
         }
+        if(resident)return icon("citizen/medieval/citizenmale1_d");
         boolean bow=role.equals("Лучник") || role.equals("Стрелок");
         if(hostile) return icon("raiders/"+(bow?"norsemen_archer1":role.equals("Вождь")?"barbarianchief1":"barbarian1"));
         return icon("citizen/medieval/"+(bow?"archer":role.equals("Друид")?"druid":"knight")+"male1_d");
     }
     void draw(GuiGraphics g,int id,String role,int x,int y,int color,boolean selected,boolean hostile,boolean labels) {
+        draw(g,id,role,x,y,color,selected,hostile,labels,false);
+    }
+    void draw(GuiGraphics g,int id,String role,int x,int y,int color,boolean selected,boolean hostile,boolean labels,boolean resident) {
         int n=selected?18:14, r=n/2;
         g.fill(x-r-2,y-r-2,x+r+2,y+r+2,0xff2e1b14);
         g.renderOutline(x-r-1,y-r-1,n+2,n+2,color);
@@ -60,7 +68,7 @@ final class Portraits {
         g.flush();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        var image=resolve(id,role,hostile);
+        var image=resolve(id,role,hostile,resident);
         if(image.getNamespace().equals("minecraft")) {
             String path=image.getPath();
             boolean spider=path.contains("spider");

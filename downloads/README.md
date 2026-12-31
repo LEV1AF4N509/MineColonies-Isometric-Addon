@@ -4,6 +4,14 @@ Install **one** JAR in the `mods` folder. Remove the older version before upgrad
 
 Положите в папку `mods` **один** JAR. Перед обновлением уберите старую версию.
 
+## [0.8.5 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.5.jar)
+
+The [colony overview](../v085-map.png) now shows building types, levels and active orders. Zoom in to see [citizens and guards](../v085-citizens.png) with outlines, professions and health. Update the client and server to 0.8.5 (protocol 9).
+
+На [общем плане](../v085-map.png) видны значки зданий, уровни и активные заказы. У [жителей и стражников](../v085-citizens.png) отображаются профессии, здоровье и цветная обводка. Обновите клиент и сервер до 0.8.5 (протокол 9).
+
+SHA-256 · `8e72bc5463b3239f14bdc18b7bee7bbd4a49c830e1ceb38b7ed2d6f5f27c345b`
+
 ## [0.8.4 · Download JAR / Скачать JAR](https://github.com/LEV1AF4N509/MineColonies-Isometric-Addon/raw/refs/heads/main/downloads/colonyplan-0.8.4.jar)
 
 Select guards and right-click a citizen of your colony to [assign an escort](../v084-escort.png). A new order replaces the escort. Fixed bright spots in foliage on the [night map](../v084-night.png). Update the client and server to 0.8.4 (protocol 8).

@@ -16,14 +16,14 @@ import java.util.List;
 
 /** Snapshot of one authorized colony. No world lookups by client-supplied citizen or building IDs. */
 public record Survey(String name, boolean raid, List<Building> buildings, List<Guard> guards, List<Enemy> enemies,List<Ally> allies,List<Resident> residents) {
-    record Resident(java.util.UUID uuid,int entityId,BlockPos pos,String name) {}
+    record Resident(java.util.UUID uuid,int entityId,BlockPos pos,String name,String job,float health,float maxHealth) {}
     public record Enemy(java.util.UUID id,BlockPos pos,String name,float hp,int entityId,String role) {}
     public record Ally(int entityId,BlockPos pos,String name,String job,String colony,float hp) {}
     // Keep even worst-case UTF-8 below the 2 MiB clientbound custom payload limit.
     private static final int BUILDINGS = 1024, GUARDS = 256, NAME = 96, PACK = 96, PATH = 256, WEAPON = 128;
 
     public record Building(BlockPos pos, BlockPos min, BlockPos max, String name, int level, int maxLevel,
-                           String pack, String path, RotationMirror rotation, boolean ordered) {}
+                           String pack, String path, RotationMirror rotation, boolean ordered,String type) {}
 
     /** id is the stable colony citizen ID, not the transient Minecraft entity ID. */
     public record Guard(int id, BlockPos pos, String name, String job, float health, float maxHealth,
@@ -84,7 +84,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
             buildings.add(new Building(pos, BlockPos.min(a, z), BlockPos.max(a, z),
                     label(b.getBuildingDisplayName(), NAME), b.getBuildingLevel(), b.getMaxBuildingLevel(),
                     key(b.getStructurePack(), PACK), key(b.getBlueprintPath(), PATH), b.getRotationMirror(),
-                    orders.contains(b.getPosition())));
+                    orders.contains(b.getPosition()),b.getBuildingType()==null?"":key(b.getBuildingType().getRegistryName().getPath(),NAME)));
         }
         buildings.sort(Comparator.comparing(Building::pos));
 
@@ -99,7 +99,8 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
             boolean live = entity != null;
             if(job==null || !job.isGuard()){
                 if(live && residents.size()<512)
-                    residents.add(new Resident(entity.getUUID(),entity.getId(),entity.blockPosition(),label(citizen.getName(),NAME)));
+                    residents.add(new Resident(entity.getUUID(),entity.getId(),entity.blockPosition(),label(citizen.getName(),NAME),
+                            job==null?"":key(job.getJobRegistryEntry().getTranslationKey(),NAME),entity.getHealth(),entity.getMaxHealth()));
                 continue;
             }
             if(guards.size()>=GUARDS)continue;
@@ -185,6 +186,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
             out.writeUtf(b.path, PATH);
             out.writeEnum(b.rotation);
             out.writeBoolean(b.ordered);
+            out.writeUtf(b.type,NAME);
         }
         out.writeVarInt(guards.size());
         for (Guard g : guards) {
@@ -216,6 +218,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
         out.writeVarInt(residents.size());
         for(var r:residents){
             out.writeUUID(r.uuid);out.writeVarInt(r.entityId);out.writeBlockPos(r.pos);out.writeUtf(r.name,NAME);
+            out.writeUtf(r.job,NAME);out.writeFloat(r.health);out.writeFloat(r.maxHealth);
         }
     }
 
@@ -232,7 +235,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
         for (int i = count(in, BUILDINGS); i > 0; i--) {
             buildings.add(new Building(in.readBlockPos(), in.readBlockPos(), in.readBlockPos(), in.readUtf(NAME),
                     in.readVarInt(), in.readVarInt(), in.readUtf(PACK), in.readUtf(PATH),
-                    in.readEnum(RotationMirror.class), in.readBoolean()));
+                    in.readEnum(RotationMirror.class), in.readBoolean(),in.readUtf(NAME)));
         }
         var guards = new ArrayList<Guard>();
         for (int i = count(in, GUARDS); i > 0; i--) {
@@ -245,7 +248,7 @@ public record Survey(String name, boolean raid, List<Building> buildings, List<G
         var allies=new ArrayList<Ally>();
         for(int i=count(in,128);i>0;i--) allies.add(new Ally(in.readVarInt(),in.readBlockPos(),in.readUtf(NAME),in.readUtf(NAME),in.readUtf(NAME),in.readFloat()));
         var residents=new ArrayList<Resident>();
-        for(int i=count(in,512);i>0;i--) residents.add(new Resident(in.readUUID(),in.readVarInt(),in.readBlockPos(),in.readUtf(NAME)));
+        for(int i=count(in,512);i>0;i--) residents.add(new Resident(in.readUUID(),in.readVarInt(),in.readBlockPos(),in.readUtf(NAME),in.readUtf(NAME),in.readFloat(),in.readFloat()));
         return new Survey(name, raid, List.copyOf(buildings), List.copyOf(guards),List.copyOf(enemies),List.copyOf(allies),List.copyOf(residents));
     }
 }
